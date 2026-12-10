@@ -1,0 +1,222 @@
+name: KhanFliX NeXt Release
+
+# Builds an unsigned KhanFliX NeXt (Apple TV) IPA from youngchris29-art/NuvioMobile
+# (tvos-shared-extraction) with a distinct display name and bundle ID so it can be
+# installed side-by-side with the bobsupra-based KhanFliX app via atvloadly.
+#
+# Manual trigger only (workflow_dispatch) during prototyping to conserve macOS runner minutes.
+
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Build even if a release for this upstream commit already exists
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: next-release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  SOURCE_REPO: youngchris29-art/NuvioMobile
+  SOURCE_BRANCH: tvos-shared-extraction
+  OUTER_REPO: youngchris29-art/NuvioTV
+  OUTER_BRANCH: main
+  APP_DISPLAY_NAME: "KhanFliX NeXt"
+  BUNDLE_ID: com.khanflix.NuvioTV.next
+  GRADLE_OPTS: -Xmx4g -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=1g
+  KOTLIN_DAEMON_JVMARGS: -Xmx3g
+
+jobs:
+  prepare:
+    name: Check upstream and decide
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.decide.outputs.build }}
+      source_sha: ${{ steps.decide.outputs.source_sha }}
+      outer_sha: ${{ steps.decide.outputs.outer_sha }}
+      tag: ${{ steps.decide.outputs.tag }}
+      version: ${{ steps.decide.outputs.version }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out this repo
+        uses: actions/checkout@v4
+
+      - name: Check out NuvioMobile (configuration only)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SOURCE_REPO }}
+          ref: ${{ env.SOURCE_BRANCH }}
+          path: src
+          sparse-checkout: iosApp/Configuration
+          sparse-checkout-cone-mode: false
+
+      - name: Check out NuvioTV outer repo (scaffolding only)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.OUTER_REPO }}
+          ref: ${{ env.OUTER_BRANCH }}
+          path: outer
+          sparse-checkout: scaffolding
+          sparse-checkout-cone-mode: false
+
+      - name: Decide whether to build
+        id: decide
+        run: |
+          version="$(sed -n 's/^MARKETING_VERSION[[:space:]]*=[[:space:]]*//p' src/iosApp/Configuration/Version.xcconfig | tr -d '[:space:]')"
+          [[ -n "${version}" ]] || version="0.3.0"
+          source_sha="$(git -C src rev-parse HEAD)"
+          outer_sha="$(git -C outer rev-parse HEAD)"
+          fork_hash="$(cat .github/workflows/next-release.yml | sha256sum | cut -c1-7)"
+          tag="tvos-next-v${version}.$(git -C src rev-parse --short=7 HEAD).${fork_hash}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "source_sha=${source_sha}" >> "$GITHUB_OUTPUT"
+          echo "outer_sha=${outer_sha}" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          if [[ "${GITHUB_REF_NAME}" == "main" ]] \
+             && gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1 \
+             && [[ "${{ inputs.force }}" != "true" ]]; then
+            echo "Release ${tag} already exists; nothing to do."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: Build KhanFliX NeXt IPA
+    needs: prepare
+    if: needs.prepare.outputs.build == 'true'
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out this repo
+        uses: actions/checkout@v4
+        with:
+          path: fork
+
+      - name: Check out NuvioMobile source
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SOURCE_REPO }}
+          ref: ${{ needs.prepare.outputs.source_sha }}
+          path: src
+
+      - name: Check out NuvioTV scaffolding
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.OUTER_REPO }}
+          ref: ${{ needs.prepare.outputs.outer_sha }}
+          path: outer-scaffolding
+          sparse-checkout: scaffolding
+          sparse-checkout-cone-mode: false
+
+      - name: Init MPVKit submodule
+        working-directory: src
+        run: |
+          for try in 1 2; do
+            if git submodule update --init MPVKit; then
+              exit 0
+            fi
+            echo "::warning::MPVKit submodule update failed (attempt ${try}); retrying in 10s..."
+            sleep 10
+          done
+          exit 1
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.konan
+          key: gradle-konan-${{ runner.os }}-${{ hashFiles('src/gradle/libs.versions.toml', 'src/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-konan-${{ runner.os }}-
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/io/github/dokar3
+          key: quickjs-tvos-${{ hashFiles('outer-scaffolding/scaffolding/quickjs-kt-tvos.patch', 'outer-scaffolding/scaffolding/build-quickjs-tvos.sh') }}
+
+      - name: Publish quickjs-kt 1.0.5-tvos to mavenLocal
+        run: |
+          if [ -d "$HOME/.m2/repository/io/github/dokar3/quickjs-kt/1.0.5-tvos" ]; then
+            echo "quickjs-kt 1.0.5-tvos already in mavenLocal (cache hit)"
+            exit 0
+          fi
+          bash outer-scaffolding/scaffolding/build-quickjs-tvos.sh "$HOME/quickjs-kt-tvos"
+
+      - name: Brand as KhanFliX NeXt
+        working-directory: src
+        run: |
+          plist="iosApp/NuvioTV/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName '${APP_DISPLAY_NAME}'" "${plist}" 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string '${APP_DISPLAY_NAME}'" "${plist}"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleName '${APP_DISPLAY_NAME}'" "${plist}" 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Add :CFBundleName string '${APP_DISPLAY_NAME}'" "${plist}"
+
+      - name: Link shared Kotlin framework (tvOS Release)
+        working-directory: src
+        run: ./gradlew :shared:linkReleaseFrameworkTvosArm64 --no-daemon --stacktrace
+
+      - name: Select newest Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          newest="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          sudo xcode-select -s "${newest}/Contents/Developer"
+          xcodebuild -version
+
+      - name: Archive KhanFliX NeXt (Release, unsigned, tvOS device)
+        working-directory: src
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project iosApp/iosApp.xcodeproj \
+            -scheme NuvioTV \
+            -configuration Release \
+            -destination 'generic/platform=tvOS' \
+            -archivePath "${RUNNER_TEMP}/NuvioTV.xcarchive" \
+            'PRODUCT_BUNDLE_IDENTIFIER=$(PRODUCT_BUNDLE_IDENTIFIER_$(TARGET_NAME):default=$(inherited))' \
+            "PRODUCT_BUNDLE_IDENTIFIER_NuvioTV=${BUNDLE_ID}" \
+            "PRODUCT_BUNDLE_IDENTIFIER_NuvioTopShelf=${BUNDLE_ID}.NuvioTopShelf" \
+            CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_ENTITLEMENTS="" 2>&1 | tee xcodebuild.log
+
+      - name: Package IPA
+        run: |
+          app="${RUNNER_TEMP}/NuvioTV.xcarchive/Products/Applications/NuvioTV.app"
+          [[ -d "${app}" ]] || { echo "::error::NuvioTV.app was not produced."; exit 1; }
+          rm -rf Payload && mkdir Payload
+          cp -R "${app}" Payload/
+          # Free-Apple-ID re-signers (atvloadly) break the Top Shelf extension's signature.
+          rm -rf Payload/NuvioTV.app/PlugIns
+          zip -qry "KhanFliX-NeXt-${{ needs.prepare.outputs.version }}.ipa" Payload
+          ls -la "KhanFliX-NeXt-${{ needs.prepare.outputs.version }}.ipa"
+
+      - name: Upload test IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: khanflix-next-ipa
+          path: KhanFliX-NeXt-*.ipa
+          retention-days: 7
+
+      - name: Publish release
+        if: github.ref_name == 'main'
+        run: |
+          notes="KhanFliX NeXt clean upstream build from ${SOURCE_REPO}@${{ needs.prepare.outputs.source_sha }} (${SOURCE_BRANCH})."
+          gh release create "${{ needs.prepare.outputs.tag }}" "KhanFliX-NeXt-${{ needs.prepare.outputs.version }}.ipa" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --target "${{ github.ref_name }}" \
+            --title "KhanFliX NeXt ${{ needs.prepare.outputs.version }}" \
+            --notes "${notes}" \
+            || gh release upload "${{ needs.prepare.outputs.tag }}" "KhanFliX-NeXt-${{ needs.prepare.outputs.version }}.ipa" --clobber --repo "${GITHUB_REPOSITORY}"
