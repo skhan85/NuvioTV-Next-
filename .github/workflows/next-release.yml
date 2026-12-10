@@ -72,7 +72,7 @@ jobs:
           [[ -n "${version}" ]] || version="0.3.0"
           source_sha="$(git -C src rev-parse HEAD)"
           outer_sha="$(git -C outer rev-parse HEAD)"
-          fork_hash="$(cat .github/workflows/next-release.yml | sha256sum | cut -c1-7)"
+          fork_hash="$(cat .github/workflows/next-release.yml next-patches/*.patch | sha256sum | cut -c1-7)"
           tag="tvos-next-v${version}.$(git -C src rev-parse --short=7 HEAD).${fork_hash}"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           echo "source_sha=${source_sha}" >> "$GITHUB_OUTPUT"
@@ -176,6 +176,17 @@ jobs:
           sudo xcode-select -s "${newest}/Contents/Developer"
           xcodebuild -version
 
+      - name: Resolve Swift packages and apply package patches
+        working-directory: src
+        run: |
+          xcodebuild -resolvePackageDependencies \
+            -project iosApp/iosApp.xcodeproj \
+            -scheme NuvioTV \
+            -derivedDataPath "${RUNNER_TEMP}/DerivedData"
+          dir="${RUNNER_TEMP}/DerivedData/SourcePackages/checkouts/AetherEngine"
+          chmod -R u+w "${dir}/Sources"
+          git -C "${dir}" apply --verbose "${GITHUB_WORKSPACE}/fork/next-patches/aether-engine-typecheck.patch"
+
       - name: Archive KhanFliX NeXt (Release, unsigned, tvOS device)
         working-directory: src
         run: |
@@ -185,6 +196,7 @@ jobs:
             -scheme NuvioTV \
             -configuration Release \
             -destination 'generic/platform=tvOS' \
+            -derivedDataPath "${RUNNER_TEMP}/DerivedData" \
             -archivePath "${RUNNER_TEMP}/NuvioTV.xcarchive" \
             'PRODUCT_BUNDLE_IDENTIFIER=$(PRODUCT_BUNDLE_IDENTIFIER_$(TARGET_NAME):default=$(inherited))' \
             "PRODUCT_BUNDLE_IDENTIFIER_NuvioTV=${BUNDLE_ID}" \
