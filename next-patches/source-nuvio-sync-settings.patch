@@ -1,0 +1,37 @@
+diff --git a/iosApp/NuvioTV/Screens/Settings/SourcesSettingsPane.swift b/iosApp/NuvioTV/Screens/Settings/SourcesSettingsPane.swift
+index 0c3ee93..d345f20 100644
+--- a/iosApp/NuvioTV/Screens/Settings/SourcesSettingsPane.swift
++++ b/iosApp/NuvioTV/Screens/Settings/SourcesSettingsPane.swift
+@@ -42,6 +42,11 @@ struct SourcesSettingsPane: View {
+ 
+     var body: some View {
+         Group {
++            // Fork (KhanFliX NeXt): first in Sources, so Nuvio Sync is easy to find.
++            SettingsSection(String(localized: "Library & Watch Progress")) {
++                librarySection
++            }
++
+             // Orivio batch, item 1: Detail's Play button honours this (a plain press starts a
+             // source by itself; hold Play opens the list instead). beta.19-rc1 verdict (A,
+             // BUG-136): "best" is now a real ranking among the sources that arrived (resolution,
+@@ -323,10 +328,6 @@ struct SourcesSettingsPane: View {
+                 }
+             }
+ 
+-            SettingsSection(String(localized: "Library & Watch Progress")) {
+-                librarySection
+-            }
+-
+             // FEAT-10 (tester ask): choose which catalogs Search fans out to. Fewer sources
+             // means faster, more focused results — the fan-out across every search-capable
+             // catalog of every addon is also the app's biggest single burst of requests.
+@@ -343,7 +344,8 @@ struct SourcesSettingsPane: View {
+     /// Display names for the Library Source / Watch Progress Source pickers below, keyed by the
+     /// shared repo's provider-neutral mode strings.
+     private static let librarySourceLabels: [(name: String, code: String)] = [
+-        (String(localized: "Nuvio Library"), "local"),
++        // Fork (KhanFliX NeXt): the local library is the one synced to the Nuvio account.
++        (String(localized: "Nuvio Sync"), "local"),
+         (String(localized: "Trakt"), "trakt"),
+         (String(localized: "Simkl"), "simkl"),
+         (String(localized: "MDBList"), "mdblist"),
