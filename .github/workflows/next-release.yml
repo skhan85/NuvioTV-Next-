@@ -172,6 +172,55 @@ jobs:
             git apply --verbose "${patch}"
           done
 
+      # Runtime config for the shared Kotlin code (sign-in server, sync and feature endpoints).
+      # Without it SupabaseConfig.URL is blank and "Sign In with Your Phone" calls
+      # https://localhost/auth/v1/signup. Same keys, secret names and defaults as the KhanFliX
+      # iPhone build (skhan85/NuvioMobile, infuse-fork-release.yml), so both apps use the same
+      # Nuvio account server. The defaults are the public client values every official Nuvio app
+      # ships (the key's role is "anon"); repository secrets with the same names override them.
+      - name: Write runtime config (local.properties)
+        working-directory: src
+        env:
+          NUVIO_SUPABASE_URL: ${{ secrets.NUVIO_SUPABASE_URL || 'https://api.nuvio.tv' }}
+          NUVIO_SUPABASE_FALLBACK_URL: ${{ secrets.NUVIO_SUPABASE_FALLBACK_URL || 'https://api-two.nuvioapp.space' }}
+          NUVIO_SUPABASE_ANON_KEY: ${{ secrets.NUVIO_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzgxNTIxMzQ2LCJleHAiOjE5MzkyMDEzNDZ9.tmQaj682pwzehpqlgCDMnySOqiUvpgRbrE43T4VJpDI' }}
+          IMDB_RATINGS_API_BASE_URL: ${{ secrets.IMDB_RATINGS_API_BASE_URL || 'https://seriesgraph.com/' }}
+          IMDB_TAPFRAME_API_BASE_URL: ${{ secrets.IMDB_TAPFRAME_API_BASE_URL || 'https://imdb.tapframe.space/' }}
+          INTRODB_API_URL: ${{ secrets.INTRODB_API_URL || 'https://api.introdb.app/' }}
+          # From repository secrets:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          SIMKL_CLIENT_ID: ${{ secrets.SIMKL_CLIENT_ID }}
+          MDBLIST_CLIENT_ID: ${{ secrets.MDBLIST_CLIENT_ID }}
+          TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+          TRAKT_CLIENT_SECRET: ${{ secrets.TRAKT_CLIENT_SECRET }}
+        run: |
+          : > local.properties
+          for key in NUVIO_SUPABASE_URL NUVIO_SUPABASE_FALLBACK_URL NUVIO_SUPABASE_ANON_KEY \
+                     IMDB_RATINGS_API_BASE_URL IMDB_TAPFRAME_API_BASE_URL INTRODB_API_URL \
+                     TMDB_API_KEY SIMKL_CLIENT_ID MDBLIST_CLIENT_ID \
+                     TRAKT_CLIENT_ID TRAKT_CLIENT_SECRET; do
+            value="${!key}"
+            if [[ -n "${value}" ]]; then
+              printf '%s=%s\n' "${key}" "${value}" >> local.properties
+              echo "Set ${key}"
+            else
+              echo "Skipped ${key} (no secret)"
+            fi
+          done
+          grep -q '^NUVIO_SUPABASE_URL=https://' local.properties \
+            || { echo "::error::No sign-in server URL in local.properties."; exit 1; }
+
+      # The generated SupabaseConfig must carry the real server, never a blank URL.
+      - name: Check generated sign-in config
+        working-directory: src
+        run: |
+          ./gradlew :shared:generateSharedRuntimeConfigs --no-daemon -q
+          cfg="$(find shared/build -path '*core/network/SupabaseConfig.kt' | head -1)"
+          [[ -n "${cfg}" ]] || { echo "::error::SupabaseConfig.kt was not generated."; exit 1; }
+          grep -q 'const val URL = "https://' "${cfg}" \
+            || { echo "::error::SupabaseConfig.URL is blank; sign-in would call localhost."; exit 1; }
+          echo "SupabaseConfig.URL is set."
+
       - name: Link shared Kotlin framework (tvOS Release)
         working-directory: src
         run: ./gradlew :shared:linkReleaseFrameworkTvosArm64 --no-daemon --stacktrace
