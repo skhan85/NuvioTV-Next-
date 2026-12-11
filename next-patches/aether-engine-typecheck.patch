@@ -1,8 +1,20 @@
 diff --git a/Sources/AetherEngine/Diagnostics/PerFrameBenchmark.swift b/Sources/AetherEngine/Diagnostics/PerFrameBenchmark.swift
-index 1e8e65a..17ca5dd 100644
+index 1e8e65a..2c465a2 100644
 --- a/Sources/AetherEngine/Diagnostics/PerFrameBenchmark.swift
 +++ b/Sources/AetherEngine/Diagnostics/PerFrameBenchmark.swift
-@@ -371,9 +371,12 @@ struct PerFrameBenchmark {
+@@ -266,7 +266,10 @@ struct PerFrameBenchmark {
+             if let times = try? stage.process(frame) { steps.append(times) } else { failures += 1 }
+         }
+         func median(_ key: KeyPath<FrameUpscaler.StageTimes, Double>) -> Double {
+-            let sorted = steps.map { $0[keyPath: key] }.sorted()
++            // Fork: a loop, not a closure; Xcode 26.6 rejects capturing the key path in one.
++            var sorted: [Double] = []
++            for step in steps { sorted.append(step[keyPath: key]) }
++            sorted.sort()
+             return sorted.isEmpty ? 0 : sorted[sorted.count / 2] * 1000
+         }
+         var note = Self.describe(stage.plan)
+@@ -371,9 +374,12 @@ struct PerFrameBenchmark {
          rbsp.removeAll()
          let nals: [[UInt8]] = [[35 << 1, 1, 0x50], sei]
              + (0 ..< 4).map { i in [19 << 1, 1] + (0 ..< sliceBytes / 4).map { UInt8(0x11 &+ UInt8(truncatingIfNeeded: $0 &* 7 &+ i)) | 1 } }
