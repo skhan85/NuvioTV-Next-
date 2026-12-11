@@ -1,0 +1,39 @@
+diff --git a/iosApp/NuvioTV/Screens/Identity/IdentityCoverWindow.swift b/iosApp/NuvioTV/Screens/Identity/IdentityCoverWindow.swift
+index 24dea8d..0fdfd07 100644
+--- a/iosApp/NuvioTV/Screens/Identity/IdentityCoverWindow.swift
++++ b/iosApp/NuvioTV/Screens/Identity/IdentityCoverWindow.swift
+@@ -38,7 +38,33 @@ final class IdentityCoverWindow: IdentityCoverPresenting {
+     func hide() {
+         guard let window, !window.isHidden else { return }
+         window.isHidden = true
+-        Self.mainWindow(excluding: window)?.makeKey()
++        let main = Self.mainWindow(excluding: window)
++        main?.makeKey()
++        // Fork (KhanFliX NeXt): the main window turns key while ContentView is still
++        // `.disabled(identity.coverVisible)`; SwiftUI re-enables it on its next update, after the
++        // focus engine already found nothing focusable, and nothing asks again. A select that did
++        // not enter (back to the picker) or a boot wipe (Welcome) then left no focused item and
++        // the remote did nothing. Ask for focus again once the screen underneath is enabled.
++        Task { @MainActor [weak self] in
++            for delayMs: UInt64 in [50, 250, 700] {
++                try? await Task.sleep(nanoseconds: delayMs * 1_000_000)
++                guard self?.isVisible != true else { return } // the cover came back: it owns input
++                Self.restoreFocus(in: main)
++            }
++        }
++    }
++
++    /// Makes the main window key again if needed and asks its front screen for a focus update.
++    private static func restoreFocus(in main: UIWindow?) {
++        guard let main, !main.isHidden else { return }
++        if !main.isKeyWindow { main.makeKey() }
++        var front = main.rootViewController
++        while let presented = front?.presentedViewController, !presented.isBeingDismissed {
++            front = presented
++        }
++        guard let front else { return }
++        front.setNeedsFocusUpdate()
++        front.updateFocusIfNeeded()
+     }
+ 
+     /// The app's own window (never the cover).
