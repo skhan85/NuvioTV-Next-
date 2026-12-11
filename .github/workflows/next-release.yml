@@ -165,6 +165,13 @@ jobs:
           /usr/libexec/PlistBuddy -c "Set :CFBundleName '${APP_DISPLAY_NAME}'" "${plist}" 2>/dev/null \
             || /usr/libexec/PlistBuddy -c "Add :CFBundleName string '${APP_DISPLAY_NAME}'" "${plist}"
 
+      - name: Apply source patches
+        working-directory: src
+        run: |
+          for patch in "${GITHUB_WORKSPACE}"/fork/next-patches/source-*.patch; do
+            git apply --verbose "${patch}"
+          done
+
       - name: Link shared Kotlin framework (tvOS Release)
         working-directory: src
         run: ./gradlew :shared:linkReleaseFrameworkTvosArm64 --no-daemon --stacktrace
@@ -225,7 +232,7 @@ jobs:
       - name: Publish release
         if: github.ref_name == 'main'
         run: |
-          notes="KhanFliX NeXt clean upstream build from ${SOURCE_REPO}@${{ needs.prepare.outputs.source_sha }} (${SOURCE_BRANCH})."
+          notes="KhanFliX NeXt build (upstream plus compile fixes in next-patches) from ${SOURCE_REPO}@${{ needs.prepare.outputs.source_sha }} (${SOURCE_BRANCH})."
           gh release create "${{ needs.prepare.outputs.tag }}" "KhanFliX-NeXt-${{ needs.prepare.outputs.version }}.ipa" \
             --repo "${GITHUB_REPOSITORY}" \
             --target "${{ github.ref_name }}" \

@@ -1,0 +1,19 @@
+diff --git a/iosApp/NuvioTV/Screens/Player/NativeSubtitleStyle.swift b/iosApp/NuvioTV/Screens/Player/NativeSubtitleStyle.swift
+index fd04340..e0c55b2 100644
+--- a/iosApp/NuvioTV/Screens/Player/NativeSubtitleStyle.swift
++++ b/iosApp/NuvioTV/Screens/Player/NativeSubtitleStyle.swift
+@@ -34,7 +34,13 @@ nonisolated enum NativeSubtitleStyle {
+ 
+     /// `[a, r, g, b]`, each 0…1 (CMTextMarkup's ARGB array order).
+     static func argbComponents(_ argb: Int64) -> [Double] {
+-        [(argb >> 24) & 0xFF, (argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF].map { Double($0) / 255.0 }
++        // Fork: a typed loop, Xcode 26.6 times out type-checking the one-expression form.
++        var components: [Double] = []
++        for shift in [24, 16, 8, 0] as [Int64] {
++            let byte: Int64 = (argb >> shift) & Int64(0xFF)
++            components.append(Double(byte) / Double(255))
++        }
++        return components
+     }
+ 
+     /// Relative font size in percent, rounded, clamped to 65…222.
