@@ -41,6 +41,7 @@ jobs:
       outer_sha: ${{ steps.decide.outputs.outer_sha }}
       tag: ${{ steps.decide.outputs.tag }}
       version: ${{ steps.decide.outputs.version }}
+      build_number: ${{ steps.decide.outputs.build_number }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -70,11 +71,20 @@ jobs:
         run: |
           version="$(sed -n 's/^MARKETING_VERSION[[:space:]]*=[[:space:]]*//p' src/iosApp/Configuration/Version.xcconfig | tr -d '[:space:]')"
           [[ -n "${version}" ]] || version="0.3.0"
+          # KhanFliX NeXt: every build gets a number that only goes up (1000 + this workflow's run
+          # number), carried as the version's last part (0.3.0 becomes 0.3.1047). Upstream keeps
+          # one version for weeks, and with every release named 0.3.0 GitHub listed them by the
+          # hash at the end of the tag, so atvloadly (which takes the first release GitHub lists)
+          # kept installing an older build. A higher last part sorts first both as a version and
+          # as text, so the newest build is always the one listed first.
+          build_number=$((1000 + GITHUB_RUN_NUMBER))
+          version="${version%.*}.${build_number}"
           source_sha="$(git -C src rev-parse HEAD)"
           outer_sha="$(git -C outer rev-parse HEAD)"
           fork_hash="$(cat .github/workflows/next-release.yml next-patches/*.patch $(find branding next-overlay -type f | sort) | sha256sum | cut -c1-7)"
           tag="tvos-next-v${version}.$(git -C src rev-parse --short=7 HEAD).${fork_hash}"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${build_number}" >> "$GITHUB_OUTPUT"
           echo "source_sha=${source_sha}" >> "$GITHUB_OUTPUT"
           echo "outer_sha=${outer_sha}" >> "$GITHUB_OUTPUT"
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
@@ -292,7 +302,9 @@ jobs:
             "PRODUCT_BUNDLE_IDENTIFIER_NuvioTV=${BUNDLE_ID}" \
             "PRODUCT_BUNDLE_IDENTIFIER_NuvioTopShelf=${BUNDLE_ID}.NuvioTopShelf" \
             CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGN_ENTITLEMENTS="" 2>&1 | tee xcodebuild.log
+            CODE_SIGN_ENTITLEMENTS="" \
+            "MARKETING_VERSION=${{ needs.prepare.outputs.version }}" \
+            "CURRENT_PROJECT_VERSION=${{ needs.prepare.outputs.build_number }}" 2>&1 | tee xcodebuild.log
 
       - name: Package IPA
         run: |
@@ -300,6 +312,11 @@ jobs:
           [[ -d "${app}" ]] || { echo "::error::NuvioTV.app was not produced."; exit 1; }
           rm -rf Payload && mkdir Payload
           cp -R "${app}" Payload/
+          # The version atvloadly shows must be this build's, or two releases look the same.
+          shown="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Payload/NuvioTV.app/Info.plist)"
+          build="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' Payload/NuvioTV.app/Info.plist)"
+          echo "version ${shown} build ${build}"
+          [[ "${shown}" == "${{ needs.prepare.outputs.version }}" ]] || { echo "::error::app version is ${shown}, expected ${{ needs.prepare.outputs.version }}"; exit 1; }
           # Free-Apple-ID re-signers (atvloadly) break the Top Shelf extension's signature.
           rm -rf Payload/NuvioTV.app/PlugIns
           zip -qry "KhanFliX-NeXt-${{ needs.prepare.outputs.version }}.ipa" Payload
