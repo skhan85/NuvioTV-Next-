@@ -1,0 +1,162 @@
+diff --git a/iosApp/NuvioTV/DesignSystem/Theme.swift b/iosApp/NuvioTV/DesignSystem/Theme.swift
+index 170c63f..3eb6288 100644
+--- a/iosApp/NuvioTV/DesignSystem/Theme.swift
++++ b/iosApp/NuvioTV/DesignSystem/Theme.swift
+@@ -202,6 +202,8 @@ enum Theme {
+     enum AppFontFamily: String, CaseIterable, Equatable {
+         case system = "system"
+         case openSans = "openSans"
++        /// Fork (KhanFliX NeXt, from KhanFliX): Avenir Next, built into tvOS.
++        case avenirNext = "avenirNext"
+ 
+         static let defaultsKey = "ui_font"
+ 
+@@ -211,13 +213,53 @@ enum Theme {
+             switch self {
+             case .system: return String(localized: "System")
+             case .openSans: return "Open Sans"
++            case .avenirNext: return "Avenir Next"
++            }
++        }
++
++        /// Fork (KhanFliX NeXt): the PostScript names of the custom family's faces.
++        nonisolated var regularFace: String {
++            switch self {
++            case .avenirNext: return "AvenirNext-Regular"
++            default: return "OpenSans-Regular"
++            }
++        }
++        nonisolated var semiboldFace: String {
++            switch self {
++            case .avenirNext: return "AvenirNext-DemiBold"
++            default: return "OpenSans-SemiBold"
++            }
++        }
++        nonisolated var boldFace: String {
++            switch self {
++            case .avenirNext: return "AvenirNext-Bold"
++            default: return "OpenSans-Bold"
++            }
++        }
++        /// Fork (KhanFliX NeXt): the family name for `Font.custom`.
++        nonisolated var customFamilyName: String {
++            switch self {
++            case .avenirNext: return "Avenir Next"
++            default: return "Open Sans"
++            }
++        }
++        /// Fork (KhanFliX NeXt): how much the custom face is scaled to sit near the system size.
++        nonisolated var customScale: CGFloat {
++            switch self {
++            case .avenirNext: return 0.96
++            default: return Font.openSansScale
+             }
+         }
+ 
+         /// Reads the persisted choice. Missing key, or any value that isn't a known case (a future
+         /// downgrade, a corrupted default), resolves to `.system` — never a crash or an unknown state.
+         static func fromDefaults(_ defaults: UserDefaults = .standard) -> AppFontFamily {
+-            guard let raw = defaults.string(forKey: defaultsKey) else { return .system }
++            guard let raw = defaults.string(forKey: defaultsKey) else {
++                // Fork (KhanFliX NeXt, from KhanFliX): Avenir Next until a typeface is chosen in
++                // Settings › Appearance (written, so that row shows it as the choice).
++                defaults.set(AppFontFamily.avenirNext.rawValue, forKey: defaultsKey)
++                return .avenirNext
++            }
+             return AppFontFamily(rawValue: raw) ?? .system
+         }
+     }
+@@ -286,9 +328,9 @@ enum Theme {
+             switch family {
+             case .system:
+                 return UIFont.preferredFont(forTextStyle: style).lineHeight
+-            case .openSans:
+-                let size = openSansPointSize(for: style)
+-                return UIFont(name: "OpenSans-Regular", size: size)?.lineHeight
++            case .openSans, .avenirNext:
++                let size = customPointSize(for: style, family: family)
++                return UIFont(name: family.regularFace, size: size)?.lineHeight
+                     ?? UIFont.preferredFont(forTextStyle: style).lineHeight
+             }
+         }
+@@ -309,9 +351,9 @@ enum Theme {
+             switch family {
+             case .system:
+                 return UIFont.preferredFont(forTextStyle: .body).lineHeight
+-            case .openSans:
+-                let size = openSansPointSize(for: .body)
+-                return UIFont(name: "OpenSans-Regular", size: size)?.lineHeight
++            case .openSans, .avenirNext:
++                let size = customPointSize(for: .body, family: family)
++                return UIFont(name: family.regularFace, size: size)?.lineHeight
+                     ?? UIFont.preferredFont(forTextStyle: .body).lineHeight
+             }
+         }
+@@ -364,10 +406,10 @@ enum Theme {
+             switch family {
+             case .system:
+                 return UIFont.preferredFont(forTextStyle: style).lineHeight
+-            case .openSans:
+-                let size = openSansPointSize(for: style)
+-                return UIFont(name: "OpenSans-SemiBold", size: size)?.lineHeight
+-                    ?? UIFont(name: "OpenSans-Regular", size: size)?.lineHeight
++            case .openSans, .avenirNext:
++                let size = customPointSize(for: style, family: family)
++                return UIFont(name: family.semiboldFace, size: size)?.lineHeight
++                    ?? UIFont(name: family.regularFace, size: size)?.lineHeight
+                     ?? UIFont.preferredFont(forTextStyle: style).lineHeight
+             }
+         }
+@@ -392,11 +434,11 @@ enum Theme {
+                 let base = SwiftUI.Font.system(token.textStyle)
+                 guard let weight = token.weight else { return base }
+                 return base.weight(weight)
+-            case .openSans:
++            case .openSans, .avenirNext:
+                 // beta.18 verdict (FEAT-31): scaled by `openSansScale` so Open Sans lands near the
+                 // system face's rendered size (see `openSansPointSize`).
+-                let size = openSansPointSize(for: token.uiTextStyle)
+-                let base = SwiftUI.Font.custom("Open Sans", size: size, relativeTo: token.textStyle)
++                let size = customPointSize(for: token.uiTextStyle, family: family)
++                let base = SwiftUI.Font.custom(family.customFamilyName, size: size, relativeTo: token.textStyle)
+                 // FEAT-44 (Steven, rc12 verdict 2026-09-13): a bare `Font.custom("Open Sans", …)`
+                 // with no `.weight()` call left CoreText to choose among the three registered faces
+                 // (Regular/SemiBold/Bold) for a token with no explicit weight (`.body`, the synopsis
+@@ -434,14 +476,19 @@ enum Theme {
+             baseSize(for: textStyle) * openSansScale
+         }
+ 
++        /// Fork (KhanFliX NeXt): the point size of a custom family (Open Sans or Avenir Next).
++        nonisolated static func customPointSize(for textStyle: UIFont.TextStyle, family: AppFontFamily) -> CGFloat {
++            baseSize(for: textStyle) * family.customScale
++        }
++
+         /// A `UIFont` for the given text style — the system preferred font in system mode, or an
+         /// Open Sans face scaled through `UIFontMetrics` (so Larger Text still applies) in Open
+         /// Sans mode, falling back to the system font if the face isn't registered. The one UIKit
+         /// font-measurement call site in the app (`CollectionsUI.swift`) calls this instead of
+         /// `UIFont.preferredFont(forTextStyle:)` directly, so it follows the same family choice.
+         static func uiFont(for textStyle: UIFont.TextStyle) -> UIFont {
+-            guard family == .openSans,
+-                  let custom = UIFont(name: "OpenSans-Regular", size: openSansPointSize(for: textStyle)) else {
++            guard family != .system,
++                  let custom = UIFont(name: family.regularFace, size: customPointSize(for: textStyle, family: family)) else {
+                 return UIFont.preferredFont(forTextStyle: textStyle)
+             }
+             return UIFontMetrics(forTextStyle: textStyle).scaledFont(for: custom)
+diff --git a/iosApp/NuvioTV/Screens/Player/PlayerTransportBar.swift b/iosApp/NuvioTV/Screens/Player/PlayerTransportBar.swift
+index 69b34af..f97de32 100644
+--- a/iosApp/NuvioTV/Screens/Player/PlayerTransportBar.swift
++++ b/iosApp/NuvioTV/Screens/Player/PlayerTransportBar.swift
+@@ -276,8 +276,9 @@ enum PlayerTransportMetrics {
+         switch Theme.Font.family {
+         case .system:
+             return .system(size: UIFontMetrics(forTextStyle: ui).scaledValue(for: size), weight: weight)
+-        case .openSans:
+-            return .custom("Open Sans", size: size * Theme.Font.openSansScale, relativeTo: style).weight(weight)
++        case .openSans, .avenirNext:
++            let family = Theme.Font.family
++            return .custom(family.customFamilyName, size: size * family.customScale, relativeTo: style).weight(weight)
+         }
+     }
+     static var title: Font { font(size: 44, weight: .semibold, style: .title3, ui: .title3) }

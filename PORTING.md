@@ -1,0 +1,41 @@
+# Porting the KhanFliX (Apple TV) tweaks to KhanFliX NeXt
+
+KhanFliX for Apple TV is bobsupra/NuvioTVOS plus `bob-patches` in skhan85/NuvioTV. NeXt is a
+different app (youngchris29-art/NuvioMobile, shared Kotlin plus SwiftUI), so no KhanFliX patch
+applies here: each tweak is written again against NeXt's code, as a `next-patches/source-*.patch`
+grouped by the files it edits. This page tracks where each tweak stands.
+
+## Already in NeXt (nothing to port)
+
+| KhanFliX tweak | Where it is in NeXt |
+|---|---|
+| Infuse hand-off | Settings › Watch › Player › Default Player (shown when Infuse is installed) |
+| "Are you still watching?" | Built in (Still watching? after several episodes in a row) |
+| Dialogue Boost | Player audio panel (Dialogue) |
+| Trailer on the Home billboard | Home hero trailers (built in) |
+| Audio in the profile's language | Settings › Audio language and Fallback Audio Language |
+| Nuvio Sync | Settings › Watch › Sources (first section, `source-nuvio-sync-settings.patch`) |
+
+## Ported
+
+| KhanFliX tweak | NeXt patch |
+|---|---|
+| "Who's watching" polish: greeting, focus hint (PIN, last used, primary), bigger avatars, tiles rise in | `source-profile-picker-unfreeze.patch` |
+| Avenir Next typeface (the starting choice; Settings › Appearance › Typeface) | `source-avenir-next-font.patch` |
+| Profile name in the top bar (the Profile tab shows the profile's name and switches profiles) | `source-profile-tab-name.patch` |
+| Hide titles that aren't out yet (Settings › Home Screen › Hide Unreleased Titles; cinema-only films still to come) | `source-hide-unreleased-switch.patch` |
+| KhanFliX icon, told apart by a magenta background and a NEXT tag | `branding/` |
+
+## Still to port, in order
+
+1. Kids: Kids profiles with a rating limit, kid-friendly Top 10, kids filters on search and More Like This, the KIDS tag on the picker.
+2. Home rows: Top 10 and Trending (TMDB, built-in key), card tags (TOP 10, New Episode, Coming Soon), Coming Soon with Remind Me, cinema-only films counted as unreleased, language tags on non-English titles.
+3. Like / Not for me, the "Because you liked" row, Play Something.
+4. Netflix Style for Home and the details page, Rate button, Top 10 badge, studio logos.
+5. Sources: Hindi and Multi-audio tags, sources in the profile's audio language first, an episode's links fetched again after 30 minutes; faster search.
+6. Release calendar and insights, the "What's new" note, Speed Report, the dark launch background.
+
+## Not ported
+
+Fixes for code NeXt doesn't have: KhanFliX's MPV read-ahead and prefetch fixes, its playback
+diagnostics export, and its Nuvio Sync and Trakt service fixes. NeXt has its own players and sync.
