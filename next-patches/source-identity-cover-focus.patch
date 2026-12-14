@@ -1,14 +1,46 @@
 diff --git a/iosApp/NuvioTV/Screens/Identity/IdentityCoverWindow.swift b/iosApp/NuvioTV/Screens/Identity/IdentityCoverWindow.swift
-index 24dea8d..0fdfd07 100644
+index 24dea8d..c0ca08a 100644
 --- a/iosApp/NuvioTV/Screens/Identity/IdentityCoverWindow.swift
 +++ b/iosApp/NuvioTV/Screens/Identity/IdentityCoverWindow.swift
-@@ -38,7 +38,33 @@ final class IdentityCoverWindow: IdentityCoverPresenting {
+@@ -11,10 +11,14 @@ final class IdentityCoverWindow: IdentityCoverPresenting {
+ 
+     private var window: UIWindow?
+     private var host: UIHostingController<IdentityCoverView>?
++    /// Fork (KhanFliX NeXt): the app window that was key when the cover went up.
++    private weak var keyBeforeCover: UIWindow?
+ 
+     var isVisible: Bool { window?.isHidden == false }
+ 
+     func show(_ kind: IdentityCoverKind) -> Bool {
++        NextFocusRescue.shared.start()
++        NextBreadcrumbs.note("cover up: \(kind)")
+         if window == nil {
+             guard let scene = Self.activeScene() else {
+                 print("[Identity] cover: no window scene")
+@@ -29,6 +33,9 @@ final class IdentityCoverWindow: IdentityCoverPresenting {
+             self.host = host
+         }
+         host?.rootView = IdentityCoverView(kind: kind)
++        // Fork (KhanFliX NeXt): remember the window the remote was talking to, so hide() hands
++        // input back to that exact window and not to whichever normal-level window comes first.
++        if let key = Self.activeScene()?.keyWindow, key !== window { keyBeforeCover = key }
+         window?.isHidden = false
+         // Key, so remote presses go to the cover (Menu and Select do nothing there).
+         window?.makeKeyAndVisible()
+@@ -38,17 +45,55 @@ final class IdentityCoverWindow: IdentityCoverPresenting {
      func hide() {
          guard let window, !window.isHidden else { return }
          window.isHidden = true
 -        Self.mainWindow(excluding: window)?.makeKey()
 +        let main = Self.mainWindow(excluding: window)
-+        main?.makeKey()
++        main?.makeKeyAndVisible()
++        // Fork (KhanFliX NeXt): drop the cover window entirely (the next show builds a new one),
++        // so a hidden window can never keep key status or the focus system's attention and leave
++        // the remote talking to nothing. NextFocusRescue checks the same thing every second.
++        window.rootViewController = nil
++        self.window = nil
++        self.host = nil
++        NextBreadcrumbs.note("cover hidden; key window \(main.map { String(describing: type(of: $0.rootViewController as Any)) } ?? "none")")
 +        // Fork (KhanFliX NeXt): the main window turns key while ContentView is still
 +        // `.disabled(identity.coverVisible)`; SwiftUI re-enables it on its next update, after the
 +        // focus engine already found nothing focusable, and nothing asks again. A select that did
@@ -24,7 +56,7 @@ index 24dea8d..0fdfd07 100644
 +    }
 +
 +    /// Makes the main window key again if needed and asks its front screen for a focus update.
-+    private static func restoreFocus(in main: UIWindow?) {
++    static func restoreFocus(in main: UIWindow?) {
 +        guard let main, !main.isHidden else { return }
 +        if !main.isKeyWindow { main.makeKey() }
 +        var front = main.rootViewController
@@ -37,3 +69,20 @@ index 24dea8d..0fdfd07 100644
      }
  
      /// The app's own window (never the cover).
+     static func mainWindow(excluding cover: UIWindow? = nil) -> UIWindow? {
+         let cover = cover ?? shared.window
++        // Fork (KhanFliX NeXt): the window that was key before the cover, when it is still shown;
++        // then a shown normal-level window that has a screen in it; only then anything else.
++        if let before = shared.keyBeforeCover, before !== cover, !before.isHidden { return before }
+         let windows = activeScene()?.windows.filter { $0 !== cover } ?? []
+-        return windows.first { $0.windowLevel == .normal } ?? windows.first
++        let shown = windows.filter { !$0.isHidden && $0.rootViewController != nil }
++        return shown.first { $0.windowLevel == .normal } ?? shown.first
++            ?? windows.first { $0.windowLevel == .normal } ?? windows.first
+     }
+ 
+-    private static func activeScene() -> UIWindowScene? {
++    static func activeScene() -> UIWindowScene? {
+         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+         return scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+     }
