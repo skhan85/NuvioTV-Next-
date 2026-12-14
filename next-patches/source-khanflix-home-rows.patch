@@ -1,0 +1,77 @@
+diff --git a/iosApp/NuvioTV/NuvioTVApp.swift b/iosApp/NuvioTV/NuvioTVApp.swift
+index 3690a0d..e74fdc9 100644
+--- a/iosApp/NuvioTV/NuvioTVApp.swift
++++ b/iosApp/NuvioTV/NuvioTVApp.swift
+@@ -171,6 +171,10 @@ struct NuvioTVApp: App {
+         // restored, or the Welcome gate (Sign In / Create Account / Continue as Guest) is shown.
+         // NOTE: we intentionally no longer call signInAnonymously() here — it generated a fresh
+         // guest id on EVERY launch and shadowed real account sessions.
++
++        // Fork (KhanFliX NeXt): fetch the Top 10, Trending and Coming Soon rows while the profile
++        // picker is up, so they are ready before Home builds its rows and never push them down.
++        KhanFliXHomeRowsRepository.shared.load(force: false)
+     }
+ 
+     var body: some Scene {
+diff --git a/iosApp/NuvioTV/Screens/HomeViewModel.swift b/iosApp/NuvioTV/Screens/HomeViewModel.swift
+index 69a8647..780aeec 100644
+--- a/iosApp/NuvioTV/Screens/HomeViewModel.swift
++++ b/iosApp/NuvioTV/Screens/HomeViewModel.swift
+@@ -353,6 +353,9 @@ final class HomeViewModel: ObservableObject {
+             LibraryProviderRowsRepository.shared.releaseHomeWatchlistRefresh()
+         })
+     private var collectionsWatcher: FlowWatcher?
++    // Fork (KhanFliX NeXt): Top 10 Today, Trending and Coming Soon rows from TMDB.
++    private var khanflixRowsWatcher: FlowWatcher?
++    private var khanflixSections: [HomeCatalogSection] = []
+     private var catalogSettingsWatcher: FlowWatcher?
+     private var collections: [NuvioCollection] = []
+     private var settingsItems: [HomeCatalogSettingsItem] = []
+@@ -865,6 +868,17 @@ final class HomeViewModel: ObservableObject {
+         // Collections (synced from the cloud / curated on mobile) → folder-tile rows. Registering
+         // them with HomeCatalogSettingsRepository (like mobile's HomeScreen does) lets the Home Rows
+         // settings order/enable them alongside addon catalogs.
++        // Fork (KhanFliX NeXt): the KhanFliX rows load alongside the add-ons and join the rows
++        // through the same gated rebuild, so they never repaint Home ahead of the hero commit.
++        khanflixSections = []
++        khanflixRowsWatcher = FlowWatcherKt.watch(KhanFliXHomeRowsRepository.shared.sections) { [weak self] _ in
++            guard let self, self.pipelineGeneration == gen else { return }
++            let next = KhanFliXHomeRowsRepository.shared.sectionsForActiveProfile()
++            guard next != self.khanflixSections else { return }
++            self.khanflixSections = next
++            self.requestRowsRebuild()
++        }
++        KhanFliXHomeRowsRepository.shared.load(force: false)
+         collectionsWatcher = FlowWatcherKt.watch(CollectionRepository.shared.collections) { [weak self] emitted in
+             guard let self, self.pipelineGeneration == gen, let collections = emitted as? [NuvioCollection] else { return }
+             self.collections = collections.filter { !$0.folders.isEmpty }
+@@ -1180,6 +1194,8 @@ final class HomeViewModel: ObservableObject {
+         addonWatcher?.cancel()
+         seedGateWatcher?.cancel()
+         homeWatcher?.cancel()
++        khanflixRowsWatcher?.cancel()
++        khanflixRowsWatcher = nil
+         noSourcesSyncWatcher?.cancel()
+         progressWatcher?.cancel()
+         progressSourceWatcher?.cancel()
+@@ -1551,6 +1567,11 @@ final class HomeViewModel: ObservableObject {
+             built.append(.collection(collection))
+         }
+ 
++        // Fork (KhanFliX NeXt): KhanFliX's own rows lead Home, under Continue Watching, as they do
++        // in KhanFliX. A key an add-on already uses is never added twice.
++        let builtKeys = Set(built.map(\.id))
++        built.insert(contentsOf: khanflixSections.filter { !builtKeys.contains($0.key) }.map { HomeRow.catalog($0) }, at: 0)
++
+         #if DEBUG
+         if HomeRowsDebugKnobs.noCatalogRows { built.removeAll() }
+         #endif
+@@ -1838,6 +1859,8 @@ final class HomeViewModel: ObservableObject {
+         addonWatcher?.cancel()
+         seedGateWatcher?.cancel()
+         homeWatcher?.cancel()
++        khanflixRowsWatcher?.cancel()
++        khanflixRowsWatcher = nil
+         noSourcesSyncWatcher?.cancel()
+         upcomingWatcher?.cancel()
+         watchlistWatcher?.cancel()
