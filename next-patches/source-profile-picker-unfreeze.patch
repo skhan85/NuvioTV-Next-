@@ -1,5 +1,5 @@
 diff --git a/iosApp/NuvioTV/Screens/ProfileSelectionView.swift b/iosApp/NuvioTV/Screens/ProfileSelectionView.swift
-index 21135dd..dca3093 100644
+index 21135dd..e574316 100644
 --- a/iosApp/NuvioTV/Screens/ProfileSelectionView.swift
 +++ b/iosApp/NuvioTV/Screens/ProfileSelectionView.swift
 @@ -56,6 +56,13 @@ struct ProfileSelectionView: View {
@@ -87,13 +87,16 @@ index 21135dd..dca3093 100644
                  Text("Hold to manage profile")
                      .font(Theme.Font.caption)
                      .foregroundStyle(Theme.Palette.textSecondary)
-@@ -157,7 +183,16 @@ struct ProfileSelectionView: View {
+@@ -157,7 +183,19 @@ struct ProfileSelectionView: View {
                      .glassEffect(.regular, in: .capsule)
              }
          }
 -        .onAppear { model.start() }
 +        .onAppear {
 +            model.start()
++            NextFocusRescue.shared.start()
++            // A freeze last time leaves its steps behind: show them once, for a photo.
++            if let report = NextFocusRescue.takeHangReport() { model.selectProblem = report }
 +            withAnimation { tilesShown = true }
 +            refocusTile(after: [0.3])
 +        }
@@ -105,7 +108,7 @@ index 21135dd..dca3093 100644
          .onChange(of: model.profiles.count) { oldCount, newCount in
              // One-shot: profiles land after initial focus may have already settled on Add, so
              // nudge focus onto the first real profile the moment they arrive (empty → non-empty).
-@@ -217,12 +252,30 @@ struct ProfileSelectionView: View {
+@@ -217,12 +255,30 @@ struct ProfileSelectionView: View {
          case .select:
              guard !model.isSwitching else { return }
              let enter = onSelected
@@ -137,7 +140,7 @@ index 21135dd..dca3093 100644
                  }
              }
          case .edit:
-@@ -232,6 +285,38 @@ struct ProfileSelectionView: View {
+@@ -232,6 +288,38 @@ struct ProfileSelectionView: View {
          }
      }
  
@@ -176,7 +179,7 @@ index 21135dd..dca3093 100644
      private func profileTile<Content: View>(
          name: String,
          isPrimary: Bool = false,
-@@ -711,3 +796,32 @@ private struct FocusRingCircle: ViewModifier {
+@@ -711,3 +799,32 @@ private struct FocusRingCircle: ViewModifier {
          content
      }
  }
@@ -210,7 +213,7 @@ index 21135dd..dca3093 100644
 +    }
 +}
 diff --git a/iosApp/NuvioTV/Screens/ProfilesViewModel.swift b/iosApp/NuvioTV/Screens/ProfilesViewModel.swift
-index 9812f88..ad1468c 100644
+index 9812f88..8d98dcd 100644
 --- a/iosApp/NuvioTV/Screens/ProfilesViewModel.swift
 +++ b/iosApp/NuvioTV/Screens/ProfilesViewModel.swift
 @@ -38,6 +38,12 @@ final class ProfilesViewModel: ObservableObject {
@@ -250,15 +253,34 @@ index 9812f88..ad1468c 100644
      /// Audit #1: after a select that was not entered, the row now on screen for the same slot of
      /// the same list when it turned PIN-locked since the tap (the picker re-asks for the PIN).
      func newlyLockedRow(after tapped: DisplayedProfile) -> DisplayedProfile? {
-@@ -126,6 +143,7 @@ final class ProfilesViewModel: ObservableObject {
+@@ -117,6 +134,7 @@ final class ProfilesViewModel: ObservableObject {
+         // again; an identity that moved to another account sends the user back to the picker.
+         identity.localSelectInFlight = true
+         defer { identity.localSelectInFlight = false } // 4: the last statement, whatever happened
++        NextBreadcrumbs.note("pick: profile \(request.map { "\($0.slot)" } ?? "none")")
+         // The tap binds to the account of the list the row was displayed from (nil: never enter).
+         let boundAccount = request.map { $0.displayedUnder.account.storageKey() ?? "none" }
+         var binding = TapBindingRule.decide(bound: boundAccount, current: ports.currentState())
+@@ -126,8 +144,10 @@ final class ProfilesViewModel: ObservableObject {
          }
          guard binding == .proceed, let accountAtTap = ports.currentState()?.scope.account, let request else {
              print("[ProfileSelect] not entered: the tap's identity is not the open one (\(binding))")
 +            lastNotEnteredReason = "the account was still loading (\(binding))"
              return false
          }
++        NextBreadcrumbs.note("account ready")
          // 2. The barrier (Main suspended; nothing on screen changes).
-@@ -144,6 +162,7 @@ final class ProfilesViewModel: ObservableObject {
+         let result: TransitionResult?
+         if ports.failBeforeBegin {
+@@ -137,6 +157,7 @@ final class ProfilesViewModel: ObservableObject {
+             // Rule G: the barrier admits it against the current token and list (the guarantee).
+             result = try? await ports.select(request: request)
+         }
++        NextBreadcrumbs.note("switch answered: \(result.map { String(describing: type(of: $0)) } ?? "nothing")")
+         // 3. Branch on the result.
+         guard let done = result as? TransitionResultDone else {
+             if result is TransitionResultRequested {
+@@ -144,6 +165,7 @@ final class ProfilesViewModel: ObservableObject {
                  ports.reportImpossible("selectProfile returned Requested to Swift")
              }
              print("[ProfileSelect] not entered: \(result.map { String(describing: $0) } ?? "no result")")
@@ -266,7 +288,7 @@ index 9812f88..ad1468c 100644
              return false // 4b: the cover hides while not entered → recoverToRoot
          }
          let final = done.final
-@@ -152,6 +171,7 @@ final class ProfilesViewModel: ObservableObject {
+@@ -152,17 +174,21 @@ final class ProfilesViewModel: ObservableObject {
                IdentityValues.same(final.scope.account, accountAtTap),
                IdentityValues.same(final, ports.currentState()) else {
              print("[ProfileSelect] not entered: the identity moved on (\(final))")
@@ -274,11 +296,17 @@ index 9812f88..ad1468c 100644
              return false
          }
          // Full cloud pull and periodic polling for the selected profile (self-guarding: no-ops for
-@@ -159,6 +179,7 @@ final class ProfilesViewModel: ObservableObject {
+         // guests and signed-out sessions).
          ports.startSync(slot: final.scope.slot)
++        NextBreadcrumbs.note("sync started")
          guard IdentityValues.same(final, ports.currentState()) else {
              print("[ProfileSelect] not entered: a transition completed during the sync start")
 +            lastNotEnteredReason = "another switch finished during the sync start"
              return false
          }
          identity.isEntered = true
+         enter(final) // 4a: ContentView's closure, synchronous on Main
++        NextBreadcrumbs.note("entered profile \(final.scope.slot)")
+         return true
+     }
+ 
