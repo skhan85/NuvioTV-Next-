@@ -72,7 +72,7 @@ jobs:
           [[ -n "${version}" ]] || version="0.3.0"
           source_sha="$(git -C src rev-parse HEAD)"
           outer_sha="$(git -C outer rev-parse HEAD)"
-          fork_hash="$(cat .github/workflows/next-release.yml next-patches/*.patch | sha256sum | cut -c1-7)"
+          fork_hash="$(cat .github/workflows/next-release.yml next-patches/*.patch $(find branding -type f | sort) | sha256sum | cut -c1-7)"
           tag="tvos-next-v${version}.$(git -C src rev-parse --short=7 HEAD).${fork_hash}"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           echo "source_sha=${source_sha}" >> "$GITHUB_OUTPUT"
@@ -164,6 +164,29 @@ jobs:
             || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string '${APP_DISPLAY_NAME}'" "${plist}"
           /usr/libexec/PlistBuddy -c "Set :CFBundleName '${APP_DISPLAY_NAME}'" "${plist}" 2>/dev/null \
             || /usr/libexec/PlistBuddy -c "Add :CFBundleName string '${APP_DISPLAY_NAME}'" "${plist}"
+
+      # The NeXt icon (branding/make_next_icon.py): the KhanFliX K on a magenta and violet
+      # background with a NEXT tag, so it is told apart from KhanFliX on the Home screen.
+      - name: NeXt icon and Top Shelf images
+        working-directory: src
+        run: |
+          brand="iosApp/NuvioTV/Assets.xcassets/App Icon & Top Shelf Image.brandassets"
+          art="${GITHUB_WORKSPACE}/fork/branding/assets"
+          for stack in "App Icon:icon" "App Icon - App Store:store"; do
+            name="${stack%%:*}"; stem="${stack##*:}"
+            for layer in back middle front; do
+              Layer="$(tr '[:lower:]' '[:upper:]' <<< "${layer:0:1}")${layer:1}"
+              dir="${brand}/${name}.imagestack/${Layer}.imagestacklayer/Content.imageset"
+              test -d "${dir}" || { echo "::error::missing ${dir}"; exit 1; }
+              cp "${art}/${stem}-${layer}.png" "${dir}/${layer}.png"
+              cp "${art}/${stem}@2x-${layer}.png" "${dir}/${layer}@2x.png"
+            done
+          done
+          cp "${art}/next-topshelf.png" "${brand}/Top Shelf Image.imageset/topshelf.png"
+          cp "${art}/next-topshelf@2x.png" "${brand}/Top Shelf Image.imageset/topshelf@2x.png"
+          cp "${art}/next-topshelfwide.png" "${brand}/Top Shelf Image Wide.imageset/topshelf-wide.png"
+          cp "${art}/next-topshelfwide@2x.png" "${brand}/Top Shelf Image Wide.imageset/topshelf-wide@2x.png"
+          git status --short -- "${brand}"
 
       - name: Apply source patches
         working-directory: src

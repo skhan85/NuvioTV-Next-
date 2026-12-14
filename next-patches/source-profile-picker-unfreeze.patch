@@ -1,0 +1,284 @@
+diff --git a/iosApp/NuvioTV/Screens/ProfileSelectionView.swift b/iosApp/NuvioTV/Screens/ProfileSelectionView.swift
+index 21135dd..dca3093 100644
+--- a/iosApp/NuvioTV/Screens/ProfileSelectionView.swift
++++ b/iosApp/NuvioTV/Screens/ProfileSelectionView.swift
+@@ -56,6 +56,13 @@ struct ProfileSelectionView: View {
+     /// first real profile once profiles land, one time only.
+     @FocusState private var focusedProfile: Int32?
+     @State private var didSeedDefaultFocus = false
++    /// Fork (KhanFliX NeXt): the identity cover. When it hides and the picker is still on screen,
++    /// focus is put back on a tile so the remote never ends up with nothing focused.
++    @ObservedObject private var identity = IdentityModel.shared
++    /// Fork (KhanFliX NeXt): the tile picked last, refocused after a pick that did not open.
++    @State private var lastPickedSlot: Int32?
++    /// Fork (KhanFliX NeXt, from KhanFliX): the tiles rise in one after another when the picker opens.
++    @State private var tilesShown = false
+ 
+     var body: some View {
+         ZStack {
+@@ -72,22 +79,33 @@ struct ProfileSelectionView: View {
+                     Text("Who\u{2019}s watching?")
+                         .font(Theme.Font.hero)
+                         .foregroundStyle(Theme.Palette.textPrimary)
+-                    Text("Select a profile to continue")
++                    // Fork (KhanFliX NeXt, from KhanFliX): a time-of-day greeting.
++                    Text(WhosWatchingFork.greeting())
+                         .font(Theme.Font.body)
+                         .foregroundStyle(Theme.Palette.textSecondary)
++                    // Fork (KhanFliX NeXt): a pick that did not open says so, with the reason.
++                    if let problem = model.selectProblem {
++                        Text(problem)
++                            .font(Theme.Font.caption)
++                            .foregroundStyle(Theme.Palette.textPrimary)
++                            .multilineTextAlignment(.center)
++                            .padding(.horizontal, Theme.Spacing.lg)
++                            .padding(.vertical, Theme.Spacing.xs + 2)
++                            .glassEffect(.regular, in: .capsule)
++                    }
+                 }
+ 
+                 // Max 6 profiles + Add tile fit on screen, so no ScrollView — a plain HStack
+                 // centers the row in the middle of the screen (a ScrollView would pin it left).
+                 HStack(alignment: .top, spacing: Theme.Spacing.xl) {
+-                        ForEach(model.rows, id: \.profile.profileIndex) { row in
++                        ForEach(Array(model.rows.enumerated()), id: \.element.profile.profileIndex) { index, row in
+                             let profile = row.profile
+                             Button {
+                                 requirePin(for: row, action: .select)
+                             } label: {
+                                 profileTile(name: profile.name, isPrimary: profile.profileIndex == 1) {
+                                     ZStack(alignment: .bottomTrailing) {
+-                                        ProfileAvatar(profile: profile, avatars: model.avatars)
++                                        ProfileAvatar(profile: profile, size: avatarSize, avatars: model.avatars)
+                                         if profile.pinEnabled {
+                                             Image(systemName: "lock.fill")
+                                                 .font(Theme.Font.body)
+@@ -114,6 +132,7 @@ struct ProfileSelectionView: View {
+                                 profile.profileIndex == model.profiles.first?.profileIndex,
+                                 in: defaultFocusNamespace
+                             )
++                            .whosWatchingEntrance(shown: tilesShown, index: index)
+                             .contextMenu {
+                                 Button {
+                                     requirePin(for: row, action: .edit)
+@@ -137,10 +156,11 @@ struct ProfileSelectionView: View {
+                                             .font(Theme.Font.hero)
+                                             .foregroundStyle(Theme.Palette.textSecondary)
+                                     }
+-                                    .frame(width: 170, height: 170)
++                                    .frame(width: avatarSize, height: avatarSize)
+                                 }
+                             }
+                             .buttonStyle(.borderless)
++                            .whosWatchingEntrance(shown: tilesShown, index: model.rows.count)
+                         }
+                     }
+                     .frame(maxWidth: .infinity)
+@@ -149,6 +169,12 @@ struct ProfileSelectionView: View {
+                     .focusSection()
+                     .focusScope(defaultFocusNamespace)
+ 
++                // Fork (KhanFliX NeXt, from KhanFliX): what the focused profile is.
++                Text(focusedHint)
++                    .font(Theme.Font.meta)
++                    .foregroundStyle(Theme.Palette.textSecondary)
++                    .animation(.easeInOut(duration: 0.2), value: focusedHint)
++
+                 Text("Hold to manage profile")
+                     .font(Theme.Font.caption)
+                     .foregroundStyle(Theme.Palette.textSecondary)
+@@ -157,7 +183,16 @@ struct ProfileSelectionView: View {
+                     .glassEffect(.regular, in: .capsule)
+             }
+         }
+-        .onAppear { model.start() }
++        .onAppear {
++            model.start()
++            withAnimation { tilesShown = true }
++            refocusTile(after: [0.3])
++        }
++        // Fork (KhanFliX NeXt): every time the switching cover goes away over the picker, give the
++        // remote a tile to stand on (the cover's window had focus; nothing hands it back on its own).
++        .onChange(of: identity.coverVisible) { _, visible in
++            if !visible { refocusTile(after: [0.15, 0.5, 1.2]) }
++        }
+         .onChange(of: model.profiles.count) { oldCount, newCount in
+             // One-shot: profiles land after initial focus may have already settled on Add, so
+             // nudge focus onto the first real profile the moment they arrive (empty → non-empty).
+@@ -217,12 +252,30 @@ struct ProfileSelectionView: View {
+         case .select:
+             guard !model.isSwitching else { return }
+             let enter = onSelected
++            lastPickedSlot = row.profile.profileIndex
++            model.selectProblem = nil
+             Task {
+-                let entered = await model.selectAndEnter(row, origin: .pickertap, enter: enter)
++                var entered = await model.selectAndEnter(row, origin: .pickertap, enter: enter)
+                 // Audit #1: a rejection is never silent. Locked since the tap: ask for the PIN;
+                 // every other rejection leaves the picker showing the current list.
+                 if !entered, let locked = model.newlyLockedRow(after: row) {
+                     pinPrompt = PinPrompt(row: locked, action: .select)
++                    return
++                }
++                // Fork (KhanFliX NeXt): a pick that did not open is tried again, twice, with the
++                // row on screen now (a fresh list token), the way a second press used to get in.
++                var attempt = 0
++                while !entered, attempt < 2 {
++                    attempt += 1
++                    try? await Task.sleep(nanoseconds: 800_000_000)
++                    guard let fresh = model.retryRow(for: row), !model.isSwitching else { break }
++                    print("[ProfileSelect] fork: trying profile \(fresh.profile.profileIndex) again (\(attempt))")
++                    entered = await model.selectAndEnter(fresh, origin: .pickertap, enter: enter)
++                }
++                if !entered {
++                    let why = ProfilesViewModel.lastNotEnteredReason ?? "no reason given"
++                    model.selectProblem = String(localized: "\(row.profile.name) didn\u{2019}t open (\(why)). Press it to try again.")
++                    refocusTile(after: [0.2, 0.8])
+                 }
+             }
+         case .edit:
+@@ -232,6 +285,38 @@ struct ProfileSelectionView: View {
+         }
+     }
+ 
++    /// Fork (KhanFliX NeXt, from KhanFliX): bigger avatars when only a few tiles share the row.
++    private var avatarSize: CGFloat {
++        model.rows.count + (model.profiles.count < model.maxProfiles ? 1 : 0) <= 4 ? 210 : 170
++    }
++
++    /// Fork (KhanFliX NeXt, from KhanFliX): "PIN required · Last used · Primary profile", or the
++    /// Add tile's line. A blank line keeps the layout still when nothing applies.
++    private var focusedHint: String {
++        guard let slot = focusedProfile, let profile = model.profiles.first(where: { $0.profileIndex == slot }) else {
++            return " "
++        }
++        var parts: [String] = []
++        if profile.pinEnabled { parts.append(String(localized: "PIN required")) }
++        if profile.profileIndex == ProfileRepository.shared.activeProfileId { parts.append(String(localized: "Last used")) }
++        if parts.isEmpty, profile.profileIndex == 1 { parts.append(String(localized: "Primary profile")) }
++        return parts.isEmpty ? " " : parts.joined(separator: "  \u{00B7}  ")
++    }
++
++    /// Fork (KhanFliX NeXt): puts focus on the last picked tile (or the first) once the picker can
++    /// take it, at each delay, unless something on the picker already has focus. Nothing happens
++    /// while the cover is up or a full-screen sheet (PIN, edit) is open.
++    private func refocusTile(after delays: [Double]) {
++        for delay in delays {
++            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
++                guard !identity.coverVisible, editing == nil, pinPrompt == nil, focusedProfile == nil else { return }
++                let slots = model.profiles.map(\.profileIndex)
++                guard let target = lastPickedSlot.flatMap({ slots.contains($0) ? $0 : nil }) ?? slots.first else { return }
++                focusedProfile = target
++            }
++        }
++    }
++
+     private func profileTile<Content: View>(
+         name: String,
+         isPrimary: Bool = false,
+@@ -711,3 +796,32 @@ private struct FocusRingCircle: ViewModifier {
+         content
+     }
+ }
++
++// MARK: - Fork (KhanFliX NeXt, from KhanFliX): Who's watching polish
++
++enum WhosWatchingFork {
++    static func greeting(now: Date = Date()) -> String {
++        switch Calendar.current.component(.hour, from: now) {
++        case 5..<12: return String(localized: "Good morning")
++        case 12..<17: return String(localized: "Good afternoon")
++        default: return String(localized: "Good evening")
++        }
++    }
++}
++
++private struct WhosWatchingEntrance: ViewModifier {
++    let shown: Bool
++    let index: Int
++    func body(content: Content) -> some View {
++        content
++            .opacity(shown ? 1 : 0)
++            .offset(y: shown ? 0 : 28)
++            .animation(.spring(response: 0.5, dampingFraction: 0.85).delay(0.06 * Double(index)), value: shown)
++    }
++}
++
++private extension View {
++    func whosWatchingEntrance(shown: Bool, index: Int) -> some View {
++        modifier(WhosWatchingEntrance(shown: shown, index: index))
++    }
++}
+diff --git a/iosApp/NuvioTV/Screens/ProfilesViewModel.swift b/iosApp/NuvioTV/Screens/ProfilesViewModel.swift
+index 9812f88..ad1468c 100644
+--- a/iosApp/NuvioTV/Screens/ProfilesViewModel.swift
++++ b/iosApp/NuvioTV/Screens/ProfilesViewModel.swift
+@@ -38,6 +38,12 @@ final class ProfilesViewModel: ObservableObject {
+     /// `selectAndEnter`); the picker's tiles ignore taps meanwhile.
+     var isSwitching: Bool { IdentityModel.shared.localSelectInFlight }
+ 
++    /// Fork (KhanFliX NeXt): why the last pick did not open, shown under the picker's title so a
++    /// failed pick is never silent and the reason can be read off the TV. Cleared on the next pick.
++    @Published var selectProblem: String?
++    /// Fork (KhanFliX NeXt): the reason the last `selectAndEnter` sequence returned false.
++    static var lastNotEnteredReason: String?
++
+     /// What `selectAndEnter` calls (real by default; `SelectAndEnterSequenceTests` installs fakes).
+     var selectPorts: ProfileSelectPorts = LiveProfileSelectPorts()
+ 
+@@ -89,12 +95,23 @@ final class ProfilesViewModel: ObservableObject {
+     @discardableResult
+     func selectAndEnter(_ row: DisplayedProfile, origin: SelectOrigin, enter: @escaping (IdentityState) -> Void) async -> Bool {
+         print("[ProfileSelect] selecting profile \(row.profile.profileIndex)")
++        Self.lastNotEnteredReason = nil
+         let entered = await Self.selectAndEnter(request: row.selectRequest(origin: origin),
+                                                 identity: IdentityModel.shared, ports: selectPorts, enter: enter)
+         print("[ProfileSelect] select finished — entered=\(entered)")
+         return entered
+     }
+ 
++    /// Fork (KhanFliX NeXt): the row on screen now for `tapped`'s slot when it is still the same,
++    /// unlocked-or-unchanged profile, so a pick that did not open can be tried again with the token
++    /// of the list shown now. Nil when the slot now holds another profile or its lock changed.
++    func retryRow(for tapped: DisplayedProfile) -> DisplayedProfile? {
++        guard let current = snapshot?.displayedRow(slot: tapped.profile.profileIndex),
++              current.profile.id == tapped.profile.id,
++              current.profile.pinEnabled == tapped.profile.pinEnabled else { return nil }
++        return current
++    }
++
+     /// Audit #1: after a select that was not entered, the row now on screen for the same slot of
+     /// the same list when it turned PIN-locked since the tap (the picker re-asks for the PIN).
+     func newlyLockedRow(after tapped: DisplayedProfile) -> DisplayedProfile? {
+@@ -126,6 +143,7 @@ final class ProfilesViewModel: ObservableObject {
+         }
+         guard binding == .proceed, let accountAtTap = ports.currentState()?.scope.account, let request else {
+             print("[ProfileSelect] not entered: the tap's identity is not the open one (\(binding))")
++            lastNotEnteredReason = "the account was still loading (\(binding))"
+             return false
+         }
+         // 2. The barrier (Main suspended; nothing on screen changes).
+@@ -144,6 +162,7 @@ final class ProfilesViewModel: ObservableObject {
+                 ports.reportImpossible("selectProfile returned Requested to Swift")
+             }
+             print("[ProfileSelect] not entered: \(result.map { String(describing: $0) } ?? "no result")")
++            lastNotEnteredReason = result.map { String(describing: $0) } ?? "the switch did not start"
+             return false // 4b: the cover hides while not entered → recoverToRoot
+         }
+         let final = done.final
+@@ -152,6 +171,7 @@ final class ProfilesViewModel: ObservableObject {
+               IdentityValues.same(final.scope.account, accountAtTap),
+               IdentityValues.same(final, ports.currentState()) else {
+             print("[ProfileSelect] not entered: the identity moved on (\(final))")
++            lastNotEnteredReason = "the account changed during the switch"
+             return false
+         }
+         // Full cloud pull and periodic polling for the selected profile (self-guarding: no-ops for
+@@ -159,6 +179,7 @@ final class ProfilesViewModel: ObservableObject {
+         ports.startSync(slot: final.scope.slot)
+         guard IdentityValues.same(final, ports.currentState()) else {
+             print("[ProfileSelect] not entered: a transition completed during the sync start")
++            lastNotEnteredReason = "another switch finished during the sync start"
+             return false
+         }
+         identity.isEntered = true
