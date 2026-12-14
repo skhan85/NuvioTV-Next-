@@ -1,14 +1,11 @@
 diff --git a/iosApp/NuvioTV/Screens/ProfileSelectionView.swift b/iosApp/NuvioTV/Screens/ProfileSelectionView.swift
-index 21135dd..e574316 100644
+index 95d7901..8e1e1e4 100644
 --- a/iosApp/NuvioTV/Screens/ProfileSelectionView.swift
 +++ b/iosApp/NuvioTV/Screens/ProfileSelectionView.swift
-@@ -56,6 +56,13 @@ struct ProfileSelectionView: View {
+@@ -62,6 +62,10 @@ struct ProfileSelectionView: View {
      /// first real profile once profiles land, one time only.
      @FocusState private var focusedProfile: Int32?
      @State private var didSeedDefaultFocus = false
-+    /// Fork (KhanFliX NeXt): the identity cover. When it hides and the picker is still on screen,
-+    /// focus is put back on a tile so the remote never ends up with nothing focused.
-+    @ObservedObject private var identity = IdentityModel.shared
 +    /// Fork (KhanFliX NeXt): the tile picked last, refocused after a pick that did not open.
 +    @State private var lastPickedSlot: Int32?
 +    /// Fork (KhanFliX NeXt, from KhanFliX): the tiles rise in one after another when the picker opens.
@@ -16,7 +13,7 @@ index 21135dd..e574316 100644
  
      var body: some View {
          ZStack {
-@@ -72,22 +79,33 @@ struct ProfileSelectionView: View {
+@@ -78,22 +82,33 @@ struct ProfileSelectionView: View {
                      Text("Who\u{2019}s watching?")
                          .font(Theme.Font.hero)
                          .foregroundStyle(Theme.Palette.textPrimary)
@@ -53,7 +50,7 @@ index 21135dd..e574316 100644
                                          if profile.pinEnabled {
                                              Image(systemName: "lock.fill")
                                                  .font(Theme.Font.body)
-@@ -114,6 +132,7 @@ struct ProfileSelectionView: View {
+@@ -120,6 +135,7 @@ struct ProfileSelectionView: View {
                                  profile.profileIndex == model.profiles.first?.profileIndex,
                                  in: defaultFocusNamespace
                              )
@@ -61,7 +58,7 @@ index 21135dd..e574316 100644
                              .contextMenu {
                                  Button {
                                      requirePin(for: row, action: .edit)
-@@ -137,10 +156,11 @@ struct ProfileSelectionView: View {
+@@ -144,10 +160,11 @@ struct ProfileSelectionView: View {
                                              .font(Theme.Font.hero)
                                              .foregroundStyle(Theme.Palette.textSecondary)
                                      }
@@ -74,7 +71,7 @@ index 21135dd..e574316 100644
                          }
                      }
                      .frame(maxWidth: .infinity)
-@@ -149,6 +169,12 @@ struct ProfileSelectionView: View {
+@@ -156,6 +173,12 @@ struct ProfileSelectionView: View {
                      .focusSection()
                      .focusScope(defaultFocusNamespace)
  
@@ -87,19 +84,18 @@ index 21135dd..e574316 100644
                  Text("Hold to manage profile")
                      .font(Theme.Font.caption)
                      .foregroundStyle(Theme.Palette.textSecondary)
-@@ -157,7 +183,19 @@ struct ProfileSelectionView: View {
-                     .glassEffect(.regular, in: .capsule)
-             }
-         }
--        .onAppear { model.start() }
-+        .onAppear {
-+            model.start()
+@@ -167,9 +190,19 @@ struct ProfileSelectionView: View {
+         .onAppear {
+             model.start()
+             evaluatePinPrompt()
 +            NextFocusRescue.shared.start()
 +            // A freeze last time leaves its steps behind: show them once, for a photo.
 +            if let report = NextFocusRescue.takeHangReport() { model.selectProblem = report }
 +            withAnimation { tilesShown = true }
 +            refocusTile(after: [0.3])
-+        }
+         }
+         // 9f: the one evaluation key (target and its revision, list, account, identity, blocking, pad).
+         .onChange(of: pinPromptInputs) { _, _ in evaluatePinPrompt() }
 +        // Fork (KhanFliX NeXt): every time the switching cover goes away over the picker, give the
 +        // remote a tile to stand on (the cover's window had focus; nothing hands it back on its own).
 +        .onChange(of: identity.coverVisible) { _, visible in
@@ -108,7 +104,7 @@ index 21135dd..e574316 100644
          .onChange(of: model.profiles.count) { oldCount, newCount in
              // One-shot: profiles land after initial focus may have already settled on Add, so
              // nudge focus onto the first real profile the moment they arrive (empty → non-empty).
-@@ -217,12 +255,30 @@ struct ProfileSelectionView: View {
+@@ -273,12 +306,30 @@ struct ProfileSelectionView: View {
          case .select:
              guard !model.isSwitching else { return }
              let enter = onSelected
@@ -120,7 +116,7 @@ index 21135dd..e574316 100644
                  // Audit #1: a rejection is never silent. Locked since the tap: ask for the PIN;
                  // every other rejection leaves the picker showing the current list.
                  if !entered, let locked = model.newlyLockedRow(after: row) {
-                     pinPrompt = PinPrompt(row: locked, action: .select)
+                     session { $0.promptForNewlyLocked(locked) }
 +                    return
 +                }
 +                // Fork (KhanFliX NeXt): a pick that did not open is tried again, twice, with the
@@ -140,7 +136,7 @@ index 21135dd..e574316 100644
                  }
              }
          case .edit:
-@@ -232,6 +288,38 @@ struct ProfileSelectionView: View {
+@@ -288,6 +339,38 @@ struct ProfileSelectionView: View {
          }
      }
  
@@ -179,7 +175,7 @@ index 21135dd..e574316 100644
      private func profileTile<Content: View>(
          name: String,
          isPrimary: Bool = false,
-@@ -711,3 +799,32 @@ private struct FocusRingCircle: ViewModifier {
+@@ -767,3 +850,32 @@ private struct FocusRingCircle: ViewModifier {
          content
      }
  }
@@ -213,7 +209,7 @@ index 21135dd..e574316 100644
 +    }
 +}
 diff --git a/iosApp/NuvioTV/Screens/ProfilesViewModel.swift b/iosApp/NuvioTV/Screens/ProfilesViewModel.swift
-index 9812f88..8d98dcd 100644
+index a3cc1b2..748ac0e 100644
 --- a/iosApp/NuvioTV/Screens/ProfilesViewModel.swift
 +++ b/iosApp/NuvioTV/Screens/ProfilesViewModel.swift
 @@ -38,6 +38,12 @@ final class ProfilesViewModel: ObservableObject {
