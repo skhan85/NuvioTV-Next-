@@ -1,9 +1,9 @@
 """Makes the KhanFliX NeXt icon and Top Shelf images from the KhanFliX Apple TV artwork.
 
 NeXt keeps the KhanFliX K, so it is plainly the same family, and differs in two ways that are easy
-to see on the Home screen: the background is a magenta and violet blend in place of KhanFliX's
-blue and purple, and a white "NEXT" tag sits under the K (its own layer, so it moves with the
-parallax). Inputs are the KhanFliX files in branding/khanflix-source (copied from
+to see on the Home screen: the background is emerald green in place of KhanFliX's blue and
+purple (the same light-to-dark sweep, recoloured), and a white "NEXT" tag sits under the K (its
+own layer, so it moves with the parallax). Inputs are the KhanFliX files in branding/khanflix-source (copied from
 skhan85/NuvioTV branding/assets); outputs go to branding/assets. Run: python3 branding/make_next_icon.py
 """
 import colorsys
@@ -15,20 +15,22 @@ HERE = Path(__file__).resolve().parent
 SRC = HERE / "khanflix-source"
 OUT = HERE / "assets"
 FONT = Path("/usr/share/fonts/opentype/inter/Inter-ExtraBold.otf")
-HUE_SHIFT = 0.10  # turn of the colour wheel: blue -> violet, purple -> magenta
+HUE = 0.40  # emerald green
+SATURATION = 0.75
+LIGHT_LIFT = 1.15  # KhanFliX's background is very dark; green reads better a touch lighter
+TAG_TEXT = (8, 72, 40, 255)  # deep green, to match
 
 
 def shift_hue(im: Image.Image) -> Image.Image:
+    """Recolours the background: keeps its lightness (the sweep), sets one hue and saturation."""
     rgb = im.convert("RGB")
     px = rgb.load()
     w, h = rgb.size
     for y in range(h):
         for x in range(w):
             r, g, b = (c / 255 for c in px[x, y])
-            hh, ll, ss = colorsys.rgb_to_hls(r, g, b)
-            hh = (hh + HUE_SHIFT) % 1.0
-            ss = min(1.0, ss * 1.15)
-            r, g, b = colorsys.hls_to_rgb(hh, ll, ss)
+            _, ll, _ = colorsys.rgb_to_hls(r, g, b)
+            r, g, b = colorsys.hls_to_rgb(HUE, min(1.0, ll * LIGHT_LIFT), SATURATION)
             px[x, y] = (round(r * 255), round(g * 255), round(b * 255))
     return rgb.convert("RGBA")
 
@@ -47,7 +49,7 @@ def tag_layer(size: tuple[int, int]) -> Image.Image:
     cx, cy = w // 2, round(h * 0.86)
     box = (cx - pw // 2, cy - ph // 2, cx + pw // 2, cy + ph // 2)
     draw.rounded_rectangle(box, radius=ph // 2, fill=(255, 255, 255, 240))
-    draw.text((cx - tw // 2 - l, cy - th // 2 - t), text, font=font, fill=(58, 16, 92, 255))
+    draw.text((cx - tw // 2 - l, cy - th // 2 - t), text, font=font, fill=TAG_TEXT)
     return layer
 
 
@@ -73,7 +75,7 @@ def main() -> None:
     for layer in ("back", "front", "middle"):
         im = Image.open(OUT / f"store-{layer}.png")
         save(im.resize((im.width * 2, im.height * 2), Image.LANCZOS), f"store@2x-{layer}.png")
-    # Top Shelf banners: the same hue change, with the tag at the right.
+    # Top Shelf banners: the same recolouring, with the tag at the right.
     for name in ("tv-topshelf.png", "tv-topshelf@2x.png", "tv-topshelfwide.png", "tv-topshelfwide@2x.png"):
         im = shift_hue(Image.open(SRC / name))
         w, h = im.size
