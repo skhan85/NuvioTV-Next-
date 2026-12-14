@@ -22,17 +22,18 @@ grouped by the files it edits. This page tracks where each tweak stands.
 |---|---|
 | "Who's watching" polish: greeting, focus hint (PIN, last used, primary), bigger avatars, tiles rise in | `source-profile-picker-unfreeze.patch` |
 | Avenir Next typeface (the starting choice; Settings › Appearance › Typeface) | `source-avenir-next-font.patch` |
+| Profile name in the top bar (the Profile tab shows the profile's name and switches profiles) | `source-profile-tab-name.patch` |
+| Hide titles that aren't out yet (Settings › Home Screen › Hide Unreleased Titles; cinema-only films still to come) | `source-hide-unreleased-switch.patch` |
 | KhanFliX icon, told apart by a magenta background and a NEXT tag | `branding/` |
 
 ## Still to port, in order
 
 1. Kids: Kids profiles with a rating limit, kid-friendly Top 10, kids filters on search and More Like This, the KIDS tag on the picker.
-2. Profile name in the top bar, opening the profile picker.
-3. Home rows: Top 10 and Trending (TMDB, built-in key), card tags (TOP 10, New Episode, Coming Soon), Coming Soon with Remind Me, hide cinema-only films, language tags on non-English titles.
-4. Like / Not for me, the "Because you liked" row, Play Something.
-5. Netflix Style for Home and the details page, Rate button, Top 10 badge, studio logos.
-6. Sources: Hindi and Multi-audio tags, sources in the profile's audio language first, an episode's links fetched again after 30 minutes; faster search.
-7. Release calendar and insights, the "What's new" note, Speed Report, the dark launch background.
+2. Home rows: Top 10 and Trending (TMDB, built-in key), card tags (TOP 10, New Episode, Coming Soon), Coming Soon with Remind Me, cinema-only films counted as unreleased, language tags on non-English titles.
+3. Like / Not for me, the "Because you liked" row, Play Something.
+4. Netflix Style for Home and the details page, Rate button, Top 10 badge, studio logos.
+5. Sources: Hindi and Multi-audio tags, sources in the profile's audio language first, an episode's links fetched again after 30 minutes; faster search.
+6. Release calendar and insights, the "What's new" note, Speed Report, the dark launch background.
 
 ## Not ported
 

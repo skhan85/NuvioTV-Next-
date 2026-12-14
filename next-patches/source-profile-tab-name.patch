@@ -1,0 +1,15 @@
+diff --git a/iosApp/NuvioTV/ContentView.swift b/iosApp/NuvioTV/ContentView.swift
+index 28b7bfb..426ddbf 100644
+--- a/iosApp/NuvioTV/ContentView.swift
++++ b/iosApp/NuvioTV/ContentView.swift
+@@ -599,7 +599,9 @@ struct MainTabView: View {
+                     .tabBarImmersiveHide()
+                     .railTabRoot(4)
+             }
+-            Tab("Profile", systemImage: "person.crop.circle", value: 5) {
++            // Fork (KhanFliX NeXt): the tab carries the active profile's name, as KhanFliX's top bar does.
++            Tab(activeProfile?.name.isEmpty == false ? activeProfile!.name : String(localized: "Profile"),
++                systemImage: "person.crop.circle", value: 5) {
+                 ProfileTabView(activeProfile: activeProfile, onSwitchProfile: onSwitchProfile)
+                     .tabBarImmersiveHide()
+                     .railTabRoot(5)

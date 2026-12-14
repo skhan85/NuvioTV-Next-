@@ -1,0 +1,77 @@
+diff --git a/iosApp/NuvioTV/Screens/Settings/HomeScreenSettingsPane.swift b/iosApp/NuvioTV/Screens/Settings/HomeScreenSettingsPane.swift
+index 9c76a5a..cff575f 100644
+--- a/iosApp/NuvioTV/Screens/Settings/HomeScreenSettingsPane.swift
++++ b/iosApp/NuvioTV/Screens/Settings/HomeScreenSettingsPane.swift
+@@ -304,6 +304,18 @@ struct HomeScreenSettingsPane: View {
+                     descriptionID: .homeCatalogType
+                 )
+ 
++                SettingsToggleRow(
++                    title: String(localized: "Hide Unreleased Titles"),
++                    subtitle: model.hideUnreleasedContent
++                        ? String(localized: "only titles you can watch now")
++                        : String(localized: "rows also list titles that aren\u{2019}t out yet"),
++                    isOn: Binding(
++                        get: { model.hideUnreleasedContent },
++                        set: { model.setHideUnreleasedContent($0) }
++                    ),
++                    descriptionID: .homeHideUnreleased
++                )
++
+                 // Add-ons hub C, H4 (D3): the catalog list moved to the Add-ons hub; the page is the
+                 // same `CatalogOrderView`, pushed from here.
+                 SettingsLinkRow(
+diff --git a/iosApp/NuvioTV/Screens/Settings/SettingsDescriptions.swift b/iosApp/NuvioTV/Screens/Settings/SettingsDescriptions.swift
+index e49de0c..a865b75 100644
+--- a/iosApp/NuvioTV/Screens/Settings/SettingsDescriptions.swift
++++ b/iosApp/NuvioTV/Screens/Settings/SettingsDescriptions.swift
+@@ -110,6 +110,7 @@ enum SettingsDescriptionID: String, CaseIterable {
+     case homeTrailerStartDelay = "home.trailerStartDelay"
+     case homeTrailerStartDelayStage = "home.trailerStartDelayStage"
+     case homeCatalogType = "home.catalogType"
++    case homeHideUnreleased = "home.hideUnreleased"
+     case homeCatalogs = "home.catalogs"
+ 
+     // MARK: Detail Page (names follow DetailSettingsKeys; the pane itself is W2-B)
+@@ -349,6 +350,7 @@ enum SettingsDescriptions {
+         case .homeTrailerStartDelay: return LocalizedStringResource("Sets how long trailers on posters and in the hero wait before they start. Automatic waits until the rows stop moving, then one second. Default: Automatic.")
+         case .homeTrailerStartDelayStage: return LocalizedStringResource("Sets how long a trailer preview waits before it starts. Automatic waits until the row stops moving, then one second. Default: Automatic.")
+         case .homeCatalogType: return LocalizedStringResource("Adds the type to row names, so a row reads Popular - Movies instead of just Popular. On by default.")
++        case .homeHideUnreleased: return LocalizedStringResource("Keeps films and shows that haven\u{2019}t come out yet off Home rows, search and Discover. Shared with the phone app.")
+         case .homeCatalogs: return LocalizedStringResource("Opens the list of catalogs that make up your Home rows. Switch each on or off and move them up or down to set the order.")
+ 
+         // Detail Page
+diff --git a/iosApp/NuvioTV/Screens/SettingsViewModel.swift b/iosApp/NuvioTV/Screens/SettingsViewModel.swift
+index 20acd1d..139f228 100644
+--- a/iosApp/NuvioTV/Screens/SettingsViewModel.swift
++++ b/iosApp/NuvioTV/Screens/SettingsViewModel.swift
+@@ -30,6 +30,9 @@ final class SettingsViewModel: ObservableObject {
+     @Published private(set) var heroEnabled = true
+     /// Home rows append the media type to catalog titles (synced; default on).
+     @Published private(set) var showCatalogType = true
++    /// Fork (KhanFliX NeXt): hide films and shows that aren't out yet from rows, search and Discover
++    /// (synced with the phone's Hide Unreleased Content).
++    @Published private(set) var hideUnreleasedContent = false
+     /// TMDB enrichment (cast profiles, studios/networks, collections, artwork). Upstream 60ee0160:
+     /// a bundled key (`TmdbConfig.API_KEY`) is the default; an optional personal key overrides it.
+     @Published private(set) var tmdbEnabled = false
+@@ -356,6 +359,7 @@ final class SettingsViewModel: ObservableObject {
+             guard let self, let state = emitted as? HomeCatalogSettingsUiState else { return }
+             self.assign(\.catalogs, state.items)
+             self.assign(\.showCatalogType, state.showCatalogType)
++            self.assign(\.hideUnreleasedContent, state.hideUnreleasedContent)
+             self.assign(\.heroEnabled, state.heroEnabled)
+         }
+ 
+@@ -796,6 +800,11 @@ final class SettingsViewModel: ObservableObject {
+         HomeCatalogSettingsRepository.shared.setShowCatalogType(enabled: enabled)
+     }
+ 
++    /// Fork (KhanFliX NeXt): the shared Hide Unreleased Content switch, which tvOS never showed.
++    func setHideUnreleasedContent(_ enabled: Bool) {
++        HomeCatalogSettingsRepository.shared.setHideUnreleasedContent(enabled: enabled)
++    }
++
+     /// UX-8 (u/mrStevenx3, asked three ways): hide the whole Discover section on the Search
+     /// screen — the bare search field remains. Per-profile, cross-device synced (shared
+     /// home-catalog namespace, same channel as Show Catalog Type).
