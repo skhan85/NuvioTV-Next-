@@ -1,0 +1,39 @@
+diff --git a/iosApp/NuvioTV/Screens/HomeView.swift b/iosApp/NuvioTV/Screens/HomeView.swift
+index f61b193..1883cec 100644
+--- a/iosApp/NuvioTV/Screens/HomeView.swift
++++ b/iosApp/NuvioTV/Screens/HomeView.swift
+@@ -1342,6 +1342,10 @@ struct HomeView: View {
+             .navigationDestination(for: FolderRoute.self) { route in
+                 FolderDetailView(route: route)
+             }
++            // KhanFliX: release calendar (next-overlay, KhanFliX/Calendar).
++            .navigationDestination(for: KhanFliXCalendarRoute.self) { _ in
++                KhanFliXCalendarView()
++            }
+             .fullScreenCover(item: $resume, onDismiss: {
+                 guard let pick = homePostPlayPending else { return }
+                 homePostPlayPending = nil
+diff --git a/iosApp/NuvioTV/Screens/UpcomingRow.swift b/iosApp/NuvioTV/Screens/UpcomingRow.swift
+index ee40ce2..9243a92 100644
+--- a/iosApp/NuvioTV/Screens/UpcomingRow.swift
++++ b/iosApp/NuvioTV/Screens/UpcomingRow.swift
+@@ -79,6 +79,19 @@ struct UpcomingRow: View {
+                         // card draws over its right neighbour.
+                         .zIndex(focusedKey == item.showKey ? 1 : 0)
+                     }
++                    // KhanFliX: last card opens the release calendar (next-overlay, KhanFliX/Calendar).
++                    NavigationLink(value: KhanFliXCalendarRoute()) {
++                        KhanFliXCalendarEntryCard()
++                            .padding(.top, cardTopReach)
++                            .padding(.bottom, cardBottomReach)
++                            .frame(minHeight: cardLinkFrameFloor > 0 ? cardLinkFrameFloor : nil,
++                                   alignment: .top)
++                    }
++                    .cardFocusButtonStyle()
++                    .posterButtonShape()
++                    .focused($focusedKey, equals: KhanFliXCalendarEntryCard.focusKey)
++                    .id(KhanFliXCalendarEntryCard.focusKey)
++                    .zIndex(focusedKey == KhanFliXCalendarEntryCard.focusKey ? 1 : 0)
+                 }
+                 // Always positive — the reach lives inside the buttons (see CatalogRowView).
+                 // BUG-146: 12 on top inside the Stage strip, `lg` on Classic (`StripShelfPadding`).

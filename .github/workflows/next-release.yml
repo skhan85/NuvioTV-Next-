@@ -72,7 +72,7 @@ jobs:
           [[ -n "${version}" ]] || version="0.3.0"
           source_sha="$(git -C src rev-parse HEAD)"
           outer_sha="$(git -C outer rev-parse HEAD)"
-          fork_hash="$(cat .github/workflows/next-release.yml next-patches/*.patch | sha256sum | cut -c1-7)"
+          fork_hash="$(cat .github/workflows/next-release.yml next-patches/*.patch $(find next-overlay -type f | sort) | sha256sum | cut -c1-7)"
           tag="tvos-next-v${version}.$(git -C src rev-parse --short=7 HEAD).${fork_hash}"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           echo "source_sha=${source_sha}" >> "$GITHUB_OUTPUT"
@@ -168,6 +168,17 @@ jobs:
       - name: Apply source patches
         working-directory: src
         run: |
+          # KhanFliX's own files (next-overlay/, the same layout as the source tree) go in first
+          # as whole new files; the patches after them only hook them into existing screens.
+          # Overlay files never replace a source file: that would hide upstream changes.
+          overlay="${GITHUB_WORKSPACE}/fork/next-overlay"
+          while IFS= read -r file; do
+            rel="${file#"${overlay}"/}"
+            if [[ -e "${rel}" ]]; then echo "::error::next-overlay would overwrite ${rel}"; exit 1; fi
+            mkdir -p "$(dirname "${rel}")"
+            cp "${file}" "${rel}"
+            echo "overlay: ${rel}"
+          done < <(find "${overlay}" -type f | sort)
           for patch in "${GITHUB_WORKSPACE}"/fork/next-patches/source-*.patch; do
             git apply --verbose "${patch}"
           done
