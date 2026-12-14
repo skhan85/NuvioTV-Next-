@@ -1,0 +1,82 @@
+diff --git a/iosApp/NuvioTV/DesignSystem/PosterCard.swift b/iosApp/NuvioTV/DesignSystem/PosterCard.swift
+index 24e91e8..56c3edf 100644
+--- a/iosApp/NuvioTV/DesignSystem/PosterCard.swift
++++ b/iosApp/NuvioTV/DesignSystem/PosterCard.swift
+@@ -1033,6 +1033,9 @@ struct PosterCard: View {
+     /// laid out under the card in the row collided with the dropped caption on the focused card.
+     /// The card's frame does not grow: the caller reserves the line (see `CatalogRowView.card`).
+     var footnote: String? = nil
++    /// KhanFliX: the title's id, for the In Library bookmark (`KhanFliXLibraryBadgeView`). nil
++    /// draws nothing.
++    var libraryItemId: String? = nil
+ 
+     @Environment(\.isFocused) private var isFocused
+     @Environment(\.posterStyle) private var style
+@@ -1203,6 +1206,12 @@ struct PosterCard: View {
+                             .padding(inset)
+                     }
+                 }
++                .overlay {
++                    if let libraryItemId {
++                        KhanFliXLibraryBadgeView(itemId: libraryItemId)
++                            .padding(inset)
++                    }
++                }
+                 // FEAT-14 (final): the ring is drawn on the artwork, inside its own clip bounds —
+                 // same inside-strokeBorder treatment as the trailer surface's ring in
+                 // `InlineTrailerCard`. See the file-level comment above for why this replaced the
+diff --git a/iosApp/NuvioTV/Screens/BrowseComponents.swift b/iosApp/NuvioTV/Screens/BrowseComponents.swift
+index db5fa30..3a1c286 100644
+--- a/iosApp/NuvioTV/Screens/BrowseComponents.swift
++++ b/iosApp/NuvioTV/Screens/BrowseComponents.swift
+@@ -5950,7 +5950,7 @@ struct PosterCardView: View {
+ 
+     var body: some View {
+         PosterCard(title: item.name, imageURL: item.poster, fallbackImageURL: item.rawPosterUrl,
+-                   watchBadge: watchBadge, footnote: footnote)
++                   watchBadge: watchBadge, footnote: footnote, libraryItemId: item.id)
+     }
+ }
+ 
+diff --git a/iosApp/NuvioTV/Screens/CatalogGridView.swift b/iosApp/NuvioTV/Screens/CatalogGridView.swift
+index 1471363..e313427 100644
+--- a/iosApp/NuvioTV/Screens/CatalogGridView.swift
++++ b/iosApp/NuvioTV/Screens/CatalogGridView.swift
+@@ -41,7 +41,8 @@ struct CatalogGridView: View {
+                         LazyVGrid(columns: columns, spacing: Theme.Spacing.xl) {
+                             ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
+                                 NavigationLink(value: TitleRoute(preview: item)) {
+-                                    PosterCard(title: item.name, imageURL: item.poster, fallbackImageURL: item.rawPosterUrl)
++                                    PosterCard(title: item.name, imageURL: item.poster, fallbackImageURL: item.rawPosterUrl,
++                                   libraryItemId: item.id)
+                                 }
+                                 .cardFocusButtonStyle()
+                                 .posterButtonShape()
+diff --git a/iosApp/NuvioTV/Screens/CollectionsUI.swift b/iosApp/NuvioTV/Screens/CollectionsUI.swift
+index b2ed832..abda05b 100644
+--- a/iosApp/NuvioTV/Screens/CollectionsUI.swift
++++ b/iosApp/NuvioTV/Screens/CollectionsUI.swift
+@@ -1994,7 +1994,8 @@ struct FolderDetailView: View {
+                 LazyVGrid(columns: columns, spacing: Theme.Spacing.xl) {
+                     ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
+                         NavigationLink(value: TitleRoute(preview: item)) {
+-                            PosterCard(title: item.name, imageURL: item.poster, fallbackImageURL: item.rawPosterUrl)
++                            PosterCard(title: item.name, imageURL: item.poster, fallbackImageURL: item.rawPosterUrl,
++                                   libraryItemId: item.id)
+                         }
+                         .cardFocusButtonStyle()
+                         .posterButtonShape()
+diff --git a/iosApp/NuvioTV/Screens/Discover/DiscoverGridPage.swift b/iosApp/NuvioTV/Screens/Discover/DiscoverGridPage.swift
+index 8b215df..08cc5ca 100644
+--- a/iosApp/NuvioTV/Screens/Discover/DiscoverGridPage.swift
++++ b/iosApp/NuvioTV/Screens/Discover/DiscoverGridPage.swift
+@@ -203,7 +203,8 @@ struct DiscoverGridPage: View {
+                 ForEach(Array(model.items.enumerated()), id: \.element.discoverTileKey) { index, item in
+                     let key = Self.tileKey(item)
+                     NavigationLink(value: TitleRoute(preview: item)) {
+-                        PosterCard(title: item.name, imageURL: item.poster, fallbackImageURL: item.rawPosterUrl)
++                        PosterCard(title: item.name, imageURL: item.poster, fallbackImageURL: item.rawPosterUrl,
++                                   libraryItemId: item.id)
+                     }
+                     .cardFocusButtonStyle()
+                     .posterButtonShape()
