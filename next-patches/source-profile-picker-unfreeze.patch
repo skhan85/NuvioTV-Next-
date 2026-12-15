@@ -1,5 +1,5 @@
 diff --git a/iosApp/NuvioTV/Screens/ProfileSelectionView.swift b/iosApp/NuvioTV/Screens/ProfileSelectionView.swift
-index 95d7901..8e1e1e4 100644
+index 95d7901..a036fbc 100644
 --- a/iosApp/NuvioTV/Screens/ProfileSelectionView.swift
 +++ b/iosApp/NuvioTV/Screens/ProfileSelectionView.swift
 @@ -62,6 +62,10 @@ struct ProfileSelectionView: View {
@@ -84,7 +84,23 @@ index 95d7901..8e1e1e4 100644
                  Text("Hold to manage profile")
                      .font(Theme.Font.caption)
                      .foregroundStyle(Theme.Palette.textSecondary)
-@@ -167,9 +190,19 @@ struct ProfileSelectionView: View {
+@@ -164,12 +187,37 @@ struct ProfileSelectionView: View {
+                     .glassEffect(.regular, in: .capsule)
+             }
+         }
++        // Fork (KhanFliX NeXt): a small check line for freezes. Its clock stops if the app hangs;
++        // otherwise it says where the remote's focus is.
++        .overlay(alignment: .bottomTrailing) {
++            TimelineView(.periodic(from: .now, by: 1)) { context in
++                Text(NextFocusRescue.shared.statusLine(at: context.date))
++                    .font(.system(size: 18, weight: .regular, design: .monospaced))
++                    .foregroundStyle(Theme.Palette.textSecondary.opacity(0.7))
++                    .padding(.trailing, 60)
++                    .padding(.bottom, 30)
++            }
++            .allowsHitTesting(false)
++            .accessibilityHidden(true)
++        }
          .onAppear {
              model.start()
              evaluatePinPrompt()
@@ -94,6 +110,8 @@ index 95d7901..8e1e1e4 100644
 +            withAnimation { tilesShown = true }
 +            refocusTile(after: [0.3])
          }
++        // Fork (KhanFliX NeXt): the rescue found the remote stranded; reset focus onto a tile.
++        .onReceive(NotificationCenter.default.publisher(for: .nextRefocusPicker)) { _ in forceRefocus() }
          // 9f: the one evaluation key (target and its revision, list, account, identity, blocking, pad).
          .onChange(of: pinPromptInputs) { _, _ in evaluatePinPrompt() }
 +        // Fork (KhanFliX NeXt): every time the switching cover goes away over the picker, give the
@@ -104,7 +122,7 @@ index 95d7901..8e1e1e4 100644
          .onChange(of: model.profiles.count) { oldCount, newCount in
              // One-shot: profiles land after initial focus may have already settled on Add, so
              // nudge focus onto the first real profile the moment they arrive (empty → non-empty).
-@@ -273,12 +306,30 @@ struct ProfileSelectionView: View {
+@@ -273,12 +321,30 @@ struct ProfileSelectionView: View {
          case .select:
              guard !model.isSwitching else { return }
              let enter = onSelected
@@ -136,7 +154,7 @@ index 95d7901..8e1e1e4 100644
                  }
              }
          case .edit:
-@@ -288,6 +339,38 @@ struct ProfileSelectionView: View {
+@@ -288,6 +354,48 @@ struct ProfileSelectionView: View {
          }
      }
  
@@ -159,23 +177,33 @@ index 95d7901..8e1e1e4 100644
 +    }
 +
 +    /// Fork (KhanFliX NeXt): puts focus on the last picked tile (or the first) once the picker can
-+    /// take it, at each delay, unless something on the picker already has focus. Nothing happens
-+    /// while the cover is up or a full-screen sheet (PIN, edit) is open.
++    /// take it, at each delay, unless the remote already stands on something visible. Nothing
++    /// happens while the cover is up or a full-screen sheet (PIN, edit) is open.
++    ///
++    /// Saad's photo of the freeze showed "Last used" under the tiles (so `focusedProfile` named his
++    /// tile) while no tile was highlighted and the remote did nothing. SwiftUI's focus value had
++    /// gone stale: the focus system had dropped that tile, and writing the same value again
++    /// changes nothing, so the old "only when nothing is focused" check never asked again. Judge
++    /// by the focus system itself, and clear the value before setting it.
 +    private func refocusTile(after delays: [Double]) {
 +        for delay in delays {
-+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-+                guard !identity.coverVisible, editing == nil, pinPrompt == nil, focusedProfile == nil else { return }
-+                let slots = model.profiles.map(\.profileIndex)
-+                guard let target = lastPickedSlot.flatMap({ slots.contains($0) ? $0 : nil }) ?? slots.first else { return }
-+                focusedProfile = target
-+            }
++            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { forceRefocus() }
 +        }
++    }
++
++    private func forceRefocus() {
++        guard !identity.coverVisible, editing == nil, pinPrompt == nil, !NextFocusRescue.focusIsReal else { return }
++        let slots = model.profiles.map(\.profileIndex)
++        guard let target = lastPickedSlot.flatMap({ slots.contains($0) ? $0 : nil }) ?? slots.first else { return }
++        NextBreadcrumbs.note("picker: focus back to tile \(target)")
++        focusedProfile = nil
++        DispatchQueue.main.async { focusedProfile = target }
 +    }
 +
      private func profileTile<Content: View>(
          name: String,
          isPrimary: Bool = false,
-@@ -767,3 +850,32 @@ private struct FocusRingCircle: ViewModifier {
+@@ -767,3 +875,32 @@ private struct FocusRingCircle: ViewModifier {
          content
      }
  }

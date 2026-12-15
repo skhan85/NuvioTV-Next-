@@ -44,6 +44,7 @@ final class NextFocusRescue {
 
     private var timer: Timer?
     private(set) var rescues = 0
+    private var strandedTicks = 0
     private nonisolated(unsafe) var lastMainAnswer = Date()
     private nonisolated(unsafe) var hangSaved = false
 
@@ -63,17 +64,94 @@ final class NextFocusRescue {
         return report
     }
 
+    /// Where the remote really is now, in a few words (also shown on the picker's check line).
+    enum FocusPlace: Equatable {
+        case onScreen
+        case none
+        /// The focus system still names an item, but it is not a visible part of the app's window:
+        /// a view torn down by a screen rebuild, hidden, or in another window. The remote cannot
+        /// move from it, and SwiftUI's own focus value can still claim a tile.
+        case lost(String)
+
+        var words: String {
+            switch self {
+            case .onScreen: return "on screen"
+            case .none: return "nothing"
+            case .lost(let why): return "lost (\(why))"
+            }
+        }
+    }
+
+    /// Judged from the focus system, never from SwiftUI's focus value (which can be stale).
+    static func focusPlace(in main: UIWindow) -> FocusPlace {
+        guard let item = UIFocusSystem.focusSystem(for: main)?.focusedItem else { return .none }
+        var environment: UIFocusEnvironment? = item
+        var host: UIView?
+        while let current = environment {
+            if let view = current as? UIView { host = view; break }
+            environment = current.parentFocusEnvironment
+        }
+        guard let host else { return .lost("no view") }
+        guard let window = host.window else { return .lost("removed") }
+        guard window === main else { return .lost("other window") }
+        var view: UIView? = host
+        while let current = view {
+            if current.isHidden || current.alpha < 0.01 { return .lost("hidden") }
+            view = current.superview
+        }
+        let rect = host.convert(host.bounds, to: nil)
+        guard rect.width > 1, rect.height > 1, rect.intersects(main.bounds) else { return .lost("off screen") }
+        return .onScreen
+    }
+
+    /// True when the remote is standing on something visible in the app's own window.
+    static var focusIsReal: Bool {
+        guard let main = IdentityCoverWindow.mainWindow(), !main.isHidden else { return false }
+        return IdentityCoverWindow.activeScene()?.keyWindow === main && focusPlace(in: main) == .onScreen
+    }
+
+    /// The picker's check line: a clock that stops if the app hangs, where focus is, and how
+    /// often focus had to be put back. A photo of it after a freeze says which fault it was.
+    func statusLine(at date: Date) -> String {
+        let clock = Self.lineClock.string(from: date)
+        guard let main = IdentityCoverWindow.mainWindow() else { return "NeXt check \(clock) · no window" }
+        let key = IdentityCoverWindow.activeScene()?.keyWindow
+        var parts = ["NeXt check \(clock)", "focus \(Self.focusPlace(in: main).words)"]
+        if key !== main { parts.append(IdentityModel.shared.coverVisible ? "cover up" : "input elsewhere") }
+        if IdentityModel.shared.coverVisible != IdentityCoverWindow.shared.isVisible { parts.append("cover mismatch") }
+        parts.append("fixes \(rescues)")
+        return parts.joined(separator: " · ")
+    }
+
+    private static let lineClock: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm:ss"
+        return f
+    }()
+
     private func tick() {
         lastMainAnswer = Date()
         guard UIApplication.shared.applicationState == .active,
               !IdentityModel.shared.coverVisible,
-              let main = IdentityCoverWindow.mainWindow(), !main.isHidden else { return }
+              let main = IdentityCoverWindow.mainWindow(), !main.isHidden else { strandedTicks = 0; return }
         let key = IdentityCoverWindow.activeScene()?.keyWindow
-        let focused = UIFocusSystem.focusSystem(for: main)?.focusedItem
-        guard key !== main || focused == nil else { return }
+        let place = Self.focusPlace(in: main)
+        // Stranded: no key window, a hidden one, or the app's window with nothing visible focused.
+        // A different visible window (the system keyboard, for one) is left alone.
+        let stranded = key == nil || key?.isHidden == true || (key === main && place != .onScreen)
+        guard stranded else { strandedTicks = 0; return }
         rescues += 1
-        NextBreadcrumbs.note(key !== main ? "rescue \(rescues): input was on another window" : "rescue \(rescues): nothing had focus")
+        strandedTicks += 1
+        NextBreadcrumbs.note(key !== main ? "rescue \(rescues): no window had the remote" : "rescue \(rescues): focus \(place.words)")
+        if strandedTicks >= 3 {
+            // Asking politely did not work: make the app's window key again from scratch.
+            main.makeKeyAndVisible()
+            strandedTicks = 0
+        }
         IdentityCoverWindow.restoreFocus(in: main)
+        // SwiftUI keeps its own focus value; a stale one blocks every later request for the same
+        // tile, so the picker clears it and asks again (see ProfileSelectionView.forceRefocus).
+        NotificationCenter.default.post(name: .nextRefocusPicker, object: nil)
     }
 
     private nonisolated func startHangWatch() {
@@ -97,4 +175,9 @@ final class NextFocusRescue {
         thread.qualityOfService = .utility
         thread.start()
     }
+}
+
+extension Notification.Name {
+    /// KhanFliX NeXt: posted when the remote is stranded, so the picker resets its focus value.
+    static let nextRefocusPicker = Notification.Name("khanflix.next.refocusPicker")
 }
