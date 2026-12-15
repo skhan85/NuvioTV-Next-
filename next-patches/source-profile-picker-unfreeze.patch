@@ -1,8 +1,8 @@
 diff --git a/iosApp/NuvioTV/Screens/ProfileSelectionView.swift b/iosApp/NuvioTV/Screens/ProfileSelectionView.swift
-index 95d7901..a036fbc 100644
+index 95d7901..e7ad5f5 100644
 --- a/iosApp/NuvioTV/Screens/ProfileSelectionView.swift
 +++ b/iosApp/NuvioTV/Screens/ProfileSelectionView.swift
-@@ -62,6 +62,10 @@ struct ProfileSelectionView: View {
+@@ -62,6 +62,13 @@ struct ProfileSelectionView: View {
      /// first real profile once profiles land, one time only.
      @FocusState private var focusedProfile: Int32?
      @State private var didSeedDefaultFocus = false
@@ -10,10 +10,13 @@ index 95d7901..a036fbc 100644
 +    @State private var lastPickedSlot: Int32?
 +    /// Fork (KhanFliX NeXt, from KhanFliX): the tiles rise in one after another when the picker opens.
 +    @State private var tilesShown = false
++    /// Fork (KhanFliX NeXt): last launch's freeze report (steps and where the app was stuck), shown
++    /// small along the top of the picker so one photo carries all of it.
++    @State private var hangReport: String?
  
      var body: some View {
          ZStack {
-@@ -78,22 +82,33 @@ struct ProfileSelectionView: View {
+@@ -78,22 +85,33 @@ struct ProfileSelectionView: View {
                      Text("Who\u{2019}s watching?")
                          .font(Theme.Font.hero)
                          .foregroundStyle(Theme.Palette.textPrimary)
@@ -50,7 +53,7 @@ index 95d7901..a036fbc 100644
                                          if profile.pinEnabled {
                                              Image(systemName: "lock.fill")
                                                  .font(Theme.Font.body)
-@@ -120,6 +135,7 @@ struct ProfileSelectionView: View {
+@@ -120,6 +138,7 @@ struct ProfileSelectionView: View {
                                  profile.profileIndex == model.profiles.first?.profileIndex,
                                  in: defaultFocusNamespace
                              )
@@ -58,7 +61,7 @@ index 95d7901..a036fbc 100644
                              .contextMenu {
                                  Button {
                                      requirePin(for: row, action: .edit)
-@@ -144,10 +160,11 @@ struct ProfileSelectionView: View {
+@@ -144,10 +163,11 @@ struct ProfileSelectionView: View {
                                              .font(Theme.Font.hero)
                                              .foregroundStyle(Theme.Palette.textSecondary)
                                      }
@@ -71,7 +74,7 @@ index 95d7901..a036fbc 100644
                          }
                      }
                      .frame(maxWidth: .infinity)
-@@ -156,6 +173,12 @@ struct ProfileSelectionView: View {
+@@ -156,6 +176,12 @@ struct ProfileSelectionView: View {
                      .focusSection()
                      .focusScope(defaultFocusNamespace)
  
@@ -84,10 +87,24 @@ index 95d7901..a036fbc 100644
                  Text("Hold to manage profile")
                      .font(Theme.Font.caption)
                      .foregroundStyle(Theme.Palette.textSecondary)
-@@ -164,12 +187,37 @@ struct ProfileSelectionView: View {
+@@ -164,12 +190,51 @@ struct ProfileSelectionView: View {
                      .glassEffect(.regular, in: .capsule)
              }
          }
++        .overlay(alignment: .top) {
++            if let hangReport {
++                Text(hangReport)
++                    .font(.system(size: 15, weight: .regular, design: .monospaced))
++                    .foregroundStyle(Color.white)
++                    .multilineTextAlignment(.leading)
++                    .frame(maxWidth: 1820, alignment: .leading)
++                    .padding(14)
++                    .background(Color.black.opacity(0.82), in: RoundedRectangle(cornerRadius: 12))
++                    .padding(.top, 20)
++                    .allowsHitTesting(false)
++                    .accessibilityHidden(true)
++            }
++        }
 +        // Fork (KhanFliX NeXt): a small check line for freezes. Its clock stops if the app hangs;
 +        // otherwise it says where the remote's focus is.
 +        .overlay(alignment: .bottomTrailing) {
@@ -106,7 +123,7 @@ index 95d7901..a036fbc 100644
              evaluatePinPrompt()
 +            NextFocusRescue.shared.start()
 +            // A freeze last time leaves its steps behind: show them once, for a photo.
-+            if let report = NextFocusRescue.takeHangReport() { model.selectProblem = report }
++            if let report = NextFocusRescue.takeHangReport() { hangReport = report }
 +            withAnimation { tilesShown = true }
 +            refocusTile(after: [0.3])
          }
@@ -122,7 +139,7 @@ index 95d7901..a036fbc 100644
          .onChange(of: model.profiles.count) { oldCount, newCount in
              // One-shot: profiles land after initial focus may have already settled on Add, so
              // nudge focus onto the first real profile the moment they arrive (empty → non-empty).
-@@ -273,12 +321,30 @@ struct ProfileSelectionView: View {
+@@ -273,12 +338,30 @@ struct ProfileSelectionView: View {
          case .select:
              guard !model.isSwitching else { return }
              let enter = onSelected
@@ -154,7 +171,7 @@ index 95d7901..a036fbc 100644
                  }
              }
          case .edit:
-@@ -288,6 +354,48 @@ struct ProfileSelectionView: View {
+@@ -288,6 +371,48 @@ struct ProfileSelectionView: View {
          }
      }
  
@@ -203,7 +220,7 @@ index 95d7901..a036fbc 100644
      private func profileTile<Content: View>(
          name: String,
          isPrimary: Bool = false,
-@@ -767,3 +875,32 @@ private struct FocusRingCircle: ViewModifier {
+@@ -767,3 +892,32 @@ private struct FocusRingCircle: ViewModifier {
          content
      }
  }

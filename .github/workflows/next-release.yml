@@ -329,6 +329,15 @@ jobs:
           path: KhanFliX-NeXt-*.ipa
           retention-days: 7
 
+      - name: Upload debug symbols
+        # Kept so a freeze report's app offsets can be looked up for this exact build.
+        uses: actions/upload-artifact@v4
+        with:
+          name: khanflix-next-dsyms-${{ needs.prepare.outputs.version }}
+          path: ${{ runner.temp }}/NuvioTV.xcarchive/dSYMs
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Publish release
         if: github.ref_name == 'main'
         run: |
