@@ -1,0 +1,36 @@
+diff --git a/iosApp/NuvioTV/ContentView.swift b/iosApp/NuvioTV/ContentView.swift
+index f7e3ee1..410d366 100644
+--- a/iosApp/NuvioTV/ContentView.swift
++++ b/iosApp/NuvioTV/ContentView.swift
+@@ -157,7 +157,10 @@ struct ContentView: View {
+     /// remounts the whole shell ~70ms later (see AppThemeModel.reseedNow).
+     private func enterProfile(_ final: IdentityState) {
+         startupUnlock.apply(.entered)
++        // Fork (KhanFliX NeXt): steps for the freeze report.
++        NextBreadcrumbs.note("enter: theme seed")
+         appTheme.reseedNow()
++        NextBreadcrumbs.note("enter: theme \(appTheme.paletteKey); mounting Home")
+         enteredIdentity = final
+         identity.isEntered = true
+         entered = true
+@@ -224,7 +227,7 @@ struct ContentView: View {
+                     .environmentObject(auth)
+                     // FEAT-64: once a profile is entered, like Library/Detail's own
+                     // `WatchedRepository.ensureLoaded()` (never before the profile is known).
+-                    .onAppear { WatchedBadgeIndex.shared.start() }
++                    .onAppear { NextBreadcrumbs.note("Home shell appeared"); WatchedBadgeIndex.shared.start() }
+                     #if DEBUG
+                     // UI-leg teardown: the fixture size restore runs on the entered profile only.
+                     .modifier(SubtitleSizeRestoreHook())
+diff --git a/iosApp/NuvioTV/Screens/HomeView.swift b/iosApp/NuvioTV/Screens/HomeView.swift
+index 1883cec..f6ff2c7 100644
+--- a/iosApp/NuvioTV/Screens/HomeView.swift
++++ b/iosApp/NuvioTV/Screens/HomeView.swift
+@@ -1378,6 +1378,7 @@ struct HomeView: View {
+             #if DEBUG
+             LaunchTrace.mark("home_appear")  // BUG-26: profile gate passed, Home mounting
+             #endif
++            NextBreadcrumbs.note("Home appeared") // Fork (KhanFliX NeXt): freeze report step
+             // BUG-109: seed the pinned-row corrector's covered flag for the case where Home is
+             // re-entered with a non-empty `homePath` (e.g. a theme `.id()` swap while a folder page
+             // is pushed) — the `.onChange(of: homePath.count)` below only sees CHANGES from here on.

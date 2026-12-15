@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import UIKit
 
@@ -155,15 +156,21 @@ final class NextFocusRescue {
     }
 
     private nonisolated func startHangWatch() {
+        NextMainStack.prepare()
         let thread = Thread { [weak self] in
+            var sampledLate = false
             while let self {
                 Thread.sleep(forTimeInterval: 1.0)
                 DispatchQueue.main.async { self.lastMainAnswer = Date() }
                 let silent = Date().timeIntervalSince(self.lastMainAnswer)
                 if silent > 4, !self.hangSaved {
                     self.hangSaved = true
-                    let steps = NextBreadcrumbs.recent.suffix(4).joined(separator: " › ")
-                    UserDefaults.standard.set("NeXt stopped responding last time. Steps: \(steps)", forKey: NextFocusRescue.hangReportKey)
+                    sampledLate = false
+                    Self.saveHangReport()
+                } else if silent > 10, self.hangSaved, !sampledLate {
+                    // Still stuck: where it sits now is the place that never lets go.
+                    sampledLate = true
+                    Self.saveHangReport()
                 } else if silent < 2, self.hangSaved {
                     // It recovered on its own: not a hang worth reporting.
                     self.hangSaved = false
@@ -174,6 +181,95 @@ final class NextFocusRescue {
         thread.name = "NeXt hang watch"
         thread.qualityOfService = .utility
         thread.start()
+    }
+
+    /// The steps before the hang and the main thread's call stack, saved for the next launch.
+    private nonisolated static func saveHangReport() {
+        let steps = NextBreadcrumbs.recent.suffix(6).joined(separator: " › ")
+        var report = "NeXt stopped responding last time. Steps: \(steps)"
+        if let frames = NextMainStack.sample(), !frames.isEmpty {
+            report += "\nStuck in: " + frames.joined(separator: "  |  ")
+        } else {
+            report += "\nStuck in: (the main thread could not be read)"
+        }
+        UserDefaults.standard.set(report, forKey: NextFocusRescue.hangReportKey)
+        UserDefaults.standard.synchronize()
+    }
+}
+
+// MARK: - The main thread's call stack during a hang
+
+/// Filled by the signal handler, on the main thread, with its own return addresses.
+nonisolated(unsafe) private let nextStackFrames = UnsafeMutablePointer<UnsafeMutableRawPointer?>.allocate(capacity: 64)
+nonisolated(unsafe) private var nextStackFrameCount: Int32 = 0
+nonisolated(unsafe) private var nextStackReady: Int32 = 0
+
+/// KhanFliX NeXt: reads where the main thread is stuck. The hang watch sends the main thread a
+/// signal; its handler records the main thread's own call stack, and the watch thread names each
+/// frame by its library and offset (the app's own frames are looked up later from the build's
+/// symbols).
+nonisolated enum NextMainStack {
+    nonisolated(unsafe) private static var mainThread: pthread_t?
+
+    /// Called once on the main thread.
+    static func prepare() {
+        guard Thread.isMainThread, mainThread == nil else { return }
+        mainThread = pthread_self()
+        var action = sigaction()
+        action.__sigaction_u.__sa_handler = { _ in
+            nextStackFrameCount = backtrace(nextStackFrames, 64)
+            nextStackReady = 1
+        }
+        sigemptyset(&action.sa_mask)
+        action.sa_flags = SA_RESTART
+        sigaction(SIGUSR2, &action, nil)
+    }
+
+    /// From the watch thread: the main thread's frames below the signal handler, or nil.
+    static func sample() -> [String]? {
+        guard let main = mainThread else { return nil }
+        nextStackReady = 0
+        guard pthread_kill(main, SIGUSR2) == 0 else { return nil }
+        var waited = 0
+        while nextStackReady == 0, waited < 100 {
+            usleep(10_000)
+            waited += 1
+        }
+        guard nextStackReady == 1 else { return nil }
+        var lines: [String] = []
+        var pastHandler = false
+        for index in 0..<Int(nextStackFrameCount) {
+            guard let address = nextStackFrames[index] else { continue }
+            var info = Dl_info()
+            var image = "?"
+            var symbol = ""
+            var offset: UInt = 0
+            if dladdr(address, &info) != 0 {
+                if let name = info.dli_fname { image = (String(cString: name) as NSString).lastPathComponent }
+                if let base = info.dli_fbase { offset = UInt(bitPattern: address) &- UInt(bitPattern: base) }
+                if let name = info.dli_sname { symbol = String(cString: name) }
+            }
+            // The first frames are the handler itself; the stuck code starts after _sigtramp.
+            if !pastHandler {
+                if symbol.contains("sigtramp") { pastHandler = true }
+                continue
+            }
+            if symbol.count > 70 { symbol = String(symbol.prefix(70)) + "…" }
+            lines.append("\(image)+0x\(String(offset, radix: 16)) \(symbol)")
+            if lines.count >= 22 { break }
+        }
+        // No _sigtramp seen (names stripped): keep everything after the handler's own frame.
+        if !pastHandler {
+            return (1..<Int(nextStackFrameCount)).prefix(22).compactMap { index in
+                guard let address = nextStackFrames[index] else { return nil }
+                var info = Dl_info()
+                guard dladdr(address, &info) != 0, let base = info.dli_fbase else { return "\(address)" }
+                let image = info.dli_fname.map { (String(cString: $0) as NSString).lastPathComponent } ?? "?"
+                let symbol = info.dli_sname.map { String(String(cString: $0).prefix(70)) } ?? ""
+                return "\(image)+0x\(String(UInt(bitPattern: address) &- UInt(bitPattern: base), radix: 16)) \(symbol)"
+            }
+        }
+        return lines
     }
 }
 
