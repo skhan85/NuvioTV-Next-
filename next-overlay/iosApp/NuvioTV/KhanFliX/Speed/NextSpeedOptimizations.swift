@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import SharedCore
 
@@ -32,7 +33,7 @@ enum NextDetailPrefetch {
         guard shouldRun(key: key) else { return }
 
         PlayerSettingsRepository.shared.ensureLoaded()
-        let manualSelection = PlayerSettingsRepository.shared.uiState.value.streamAutoPlayMode == .manual
+        let manualSelection = (PlayerSettingsRepository.shared.uiState.value_ as? PlayerSettingsUiState)?.streamAutoPlayMode == .manual
         StreamsRepository.shared.load(
             type: type,
             videoId: videoId,

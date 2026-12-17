@@ -73,18 +73,10 @@ index f6ff2c7..c0e1b7c 100644
  
      /// The scrolling rows region — the SAME builder for both hero layouts, so row content is
 diff --git a/iosApp/NuvioTV/Screens/StreamPickerView.swift b/iosApp/NuvioTV/Screens/StreamPickerView.swift
-index e725cf3..b9aaafb 100644
+index e725cf3..8990cfc 100644
 --- a/iosApp/NuvioTV/Screens/StreamPickerView.swift
 +++ b/iosApp/NuvioTV/Screens/StreamPickerView.swift
-@@ -704,11 +704,15 @@ struct StreamPickerView: View {
-                 cancelInitialFocusVerify()
-                 model.stop()
-             }
-+            .onChange(of: model.panelBody.bestPick?.rowKey) { _, newKey in
-+                if let newKey { warmStream(forRowKey: newKey) }
-+            }
-             // P2 (review r1 Q1): `prefersDefaultFocus` is documented for default focus, not for a
-             // directional move into the chip section, so Up from a row may land on the nearest
+@@ -709,6 +709,7 @@ struct StreamPickerView: View {
              // chip. A move from a non-chip onto a chip other than the selected one is sent on to
              // the selected chip; chip-to-chip moves (Left/Right along the row) are left alone.
              .onChange(of: focusedRow) { old, new in
@@ -92,13 +84,13 @@ index e725cf3..b9aaafb 100644
                  // Card promotion only while focus has stayed on the placed pill: leaving it ends the claim.
                  if let old, old == placedFocusKey, new != old { placedFocusKey = nil }
                  // Direction C (C-8): Down from the card lands on the nearest pill, usually the
-@@ -1374,6 +1378,18 @@ struct StreamPickerView: View {
+@@ -1374,6 +1375,18 @@ struct StreamPickerView: View {
      /// Select on a stream row. Routes to the user's default player (Settings → Player):
      /// external default ⇒ hand off (with automatic fallback to the built-in player if the
      /// handoff fails), otherwise the built-in pipeline.
 +    private func warmStream(forRowKey rowKey: String) {
 +        let resolvedKey = rowKey == StreamBestPickModel.focusKey
-+            ? (model.panelBody.bestPick?.rowKey ?? rowKey)
++            ? (model.panelBody.card?.rowKey ?? rowKey)
 +            : rowKey
 +        for group in model.groups {
 +            if let index = group.rowKeys.firstIndex(of: resolvedKey), index < group.streams.count {
