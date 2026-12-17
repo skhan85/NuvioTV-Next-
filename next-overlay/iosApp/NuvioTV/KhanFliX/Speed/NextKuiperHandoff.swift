@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// Polls Kuiper's `/api/handoff` queue for items sent from NuvioMobile and syncs profile state via `/api/profile-sync`.

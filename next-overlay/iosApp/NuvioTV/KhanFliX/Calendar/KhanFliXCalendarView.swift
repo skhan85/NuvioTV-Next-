@@ -134,7 +134,7 @@ struct KhanFliXCalendarView: View {
                 ForEach([KhanFliXCalendarFilter.all, .watchlistOnly, .premieres], id: \.name) { f in
                     Button(f.label) { selectedFilter = f }
                         .buttonStyle(.borderedProminent)
-                        .tint(selectedFilter == f ? Theme.Palette.accent : Color.white.opacity(0.15))
+                        .tint(selectedFilter == f ? Color.blue : Color.white.opacity(0.15))
                 }
             }
         }

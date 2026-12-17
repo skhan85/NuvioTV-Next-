@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// Monitors initial playback buffering and triggers automatic fallback to the next prefetched stream
