@@ -1,0 +1,113 @@
+diff --git a/iosApp/NuvioTV/Screens/DetailView.swift b/iosApp/NuvioTV/Screens/DetailView.swift
+index d6bfca6..1c907ac 100644
+--- a/iosApp/NuvioTV/Screens/DetailView.swift
++++ b/iosApp/NuvioTV/Screens/DetailView.swift
+@@ -1430,6 +1430,29 @@ struct DetailView: View {
+         .onChange(of: isSeries && model.seriesAction != nil && model.meta != nil && model.isPlayEnabled) { _, mounted in
+             if mounted { claimLatePlayFocusIfNeeded() }
+         }
++        .task(id: detailPrefetchKey) {
++            guard let meta = model.meta else { return }
++            if isSeries {
++                guard let action = model.seriesAction else { return }
++                try? await Task.sleep(nanoseconds: NextDetailPrefetch.detailDwellNanoseconds)
++                guard !Task.isCancelled else { return }
++                NextDetailPrefetch.prefetch(
++                    type: meta.type,
++                    videoId: action.videoId,
++                    parentMetaId: meta.id,
++                    season: action.seasonNumber,
++                    episode: action.episodeNumber
++                )
++            } else {
++                try? await Task.sleep(nanoseconds: NextDetailPrefetch.detailDwellNanoseconds)
++                guard !Task.isCancelled else { return }
++                NextDetailPrefetch.prefetch(
++                    type: preview.type,
++                    videoId: streamVideoId,
++                    parentMetaId: streamVideoId
++                )
++            }
++        }
+         // Issue #17: a failed library +. The shared toast controller is a no-op on tvOS.
+         .alert(
+             String(localized: "Library"),
+@@ -1908,6 +1931,15 @@ struct DetailView: View {
+     /// property must stay a pure read so it can't stall the cover's presentation.
+     private var streamVideoId: String { model.meta?.id ?? preview.id }
+ 
++    private var detailPrefetchKey: String {
++        guard model.meta != nil else { return "" }
++        if isSeries {
++            guard let action = model.seriesAction else { return "" }
++            return "\(streamVideoId)|\(action.videoId)"
++        }
++        return streamVideoId
++    }
++
+     /// Same gate the muted background hero player (and its mute button/play-pause toggle) use.
+     /// FEAT-8: also false once the trailer-duration timer has stopped the background player, so the
+     /// mute button hides and the poster-backdrop layer (below) reclaims the area it faded into.
+diff --git a/iosApp/NuvioTV/Screens/HomeView.swift b/iosApp/NuvioTV/Screens/HomeView.swift
+index f6ff2c7..c0e1b7c 100644
+--- a/iosApp/NuvioTV/Screens/HomeView.swift
++++ b/iosApp/NuvioTV/Screens/HomeView.swift
+@@ -1496,6 +1496,19 @@ struct HomeView: View {
+                 navigationChrome.setScrolledDown(tab: 0, false)
+             }
+         }
++        .task(id: homePrefetchKey) {
++            guard model.catalogRowsSettledAfterGateOpen,
++                  let first = model.continueWatching.first else { return }
++            try? await Task.sleep(nanoseconds: NextDetailPrefetch.homeDwellNanoseconds)
++            guard !Task.isCancelled else { return }
++            NextDetailPrefetch.prefetchContinueWatching(first)
++        }
++    }
++
++    private var homePrefetchKey: String {
++        guard model.catalogRowsSettledAfterGateOpen,
++              let first = model.continueWatching.first else { return "" }
++        return "\(first.parentMetaId)|\(first.videoId)"
+     }
+ 
+     /// The scrolling rows region — the SAME builder for both hero layouts, so row content is
+diff --git a/iosApp/NuvioTV/Screens/StreamPickerView.swift b/iosApp/NuvioTV/Screens/StreamPickerView.swift
+index e725cf3..b9aaafb 100644
+--- a/iosApp/NuvioTV/Screens/StreamPickerView.swift
++++ b/iosApp/NuvioTV/Screens/StreamPickerView.swift
+@@ -704,11 +704,15 @@ struct StreamPickerView: View {
+                 cancelInitialFocusVerify()
+                 model.stop()
+             }
++            .onChange(of: model.panelBody.bestPick?.rowKey) { _, newKey in
++                if let newKey { warmStream(forRowKey: newKey) }
++            }
+             // P2 (review r1 Q1): `prefersDefaultFocus` is documented for default focus, not for a
+             // directional move into the chip section, so Up from a row may land on the nearest
+             // chip. A move from a non-chip onto a chip other than the selected one is sent on to
+             // the selected chip; chip-to-chip moves (Left/Right along the row) are left alone.
+             .onChange(of: focusedRow) { old, new in
++                if let new { warmStream(forRowKey: new) }
+                 // Card promotion only while focus has stayed on the placed pill: leaving it ends the claim.
+                 if let old, old == placedFocusKey, new != old { placedFocusKey = nil }
+                 // Direction C (C-8): Down from the card lands on the nearest pill, usually the
+@@ -1374,6 +1378,18 @@ struct StreamPickerView: View {
+     /// Select on a stream row. Routes to the user's default player (Settings → Player):
+     /// external default ⇒ hand off (with automatic fallback to the built-in player if the
+     /// handoff fails), otherwise the built-in pipeline.
++    private func warmStream(forRowKey rowKey: String) {
++        let resolvedKey = rowKey == StreamBestPickModel.focusKey
++            ? (model.panelBody.bestPick?.rowKey ?? rowKey)
++            : rowKey
++        for group in model.groups {
++            if let index = group.rowKeys.firstIndex(of: resolvedKey), index < group.streams.count {
++                NextStreamWarmup.shared.warm(stream: group.streams[index])
++                return
++            }
++        }
++    }
++
+     private func play(_ stream: StreamItem, rowKey: String, stamp: StreamRequestStamp<IdentityToken?>?) {
+         viewerActed("source picked in the list")
+         if let defaultPlayer = activeDefaultExternalPlayer {
