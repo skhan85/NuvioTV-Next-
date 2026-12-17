@@ -79,6 +79,26 @@ fun calendarItemsForShow(
         }
 }
 
+/** Filter options for the Release Calendar UI. */
+enum class KhanFliXCalendarFilter(val label: String) {
+    ALL("All"),
+    WATCHLIST_ONLY("Watchlist"),
+    PREMIERES("Premieres"),
+}
+
+/** Filters calendar items by watchlist membership or season/series premiere status. */
+fun filterCalendarItems(
+    items: List<KhanFliXCalendarItem>,
+    filter: KhanFliXCalendarFilter,
+    watchlistShowIds: Set<String> = emptySet(),
+): List<KhanFliXCalendarItem> = when (filter) {
+    KhanFliXCalendarFilter.ALL -> items
+    KhanFliXCalendarFilter.WATCHLIST_ONLY ->
+        if (watchlistShowIds.isEmpty()) items else items.filter { it.showId in watchlistShowIds }
+    KhanFliXCalendarFilter.PREMIERES ->
+        items.filter { it.firstEpisode == 1 }
+}
+
 /** Groups items into days and splits them into the "Just aired" and "Coming up" halves. */
 fun buildCalendarState(items: List<KhanFliXCalendarItem>): KhanFliXCalendarUiState {
     val unique = items.distinctBy { it.key }
