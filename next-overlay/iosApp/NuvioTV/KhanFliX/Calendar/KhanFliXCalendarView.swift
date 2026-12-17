@@ -56,46 +56,86 @@ final class KhanFliXCalendarModel: ObservableObject {
 
 struct KhanFliXCalendarView: View {
     @ObservedObject private var model = KhanFliXCalendarModel.shared
+    @State private var selectedFilter: KhanFliXCalendarFilter = .all
+
+    private func filteredDays(_ days: [KhanFliXCalendarDay]) -> [KhanFliXCalendarDay] {
+        days.compactMap { day in
+            let filtered = KhanFliXCalendarRulesKt.filterCalendarItems(
+                items: day.items,
+                filter: selectedFilter,
+                watchlistShowIds: []
+            )
+            guard !filtered.isEmpty else { return nil }
+            return KhanFliXCalendarDay(
+                airDateIso: day.airDateIso,
+                daysFromToday: day.daysFromToday,
+                items: filtered
+            )
+        }
+    }
 
     var body: some View {
+        let justAired = filteredDays(model.justAired)
+        let upcoming = filteredDays(model.upcoming)
         ZStack {
             Theme.Palette.background.ignoresSafeArea()
 
-            ScrollView(.vertical) {
-                LazyVStack(alignment: .leading, spacing: Theme.Spacing.sectionGap) {
-                    header
+            ScrollViewReader { proxy in
+                ScrollView(.vertical) {
+                    LazyVStack(alignment: .leading, spacing: Theme.Spacing.sectionGap) {
+                        header(proxy: proxy, hasUpcoming: !upcoming.isEmpty)
 
-                    if model.isEmpty {
-                        emptyState
-                    } else {
-                        if !model.justAired.isEmpty {
-                            groupHeading(String(localized: "Just aired"))
-                            ForEach(model.justAired, id: \.airDateIso) { day in
-                                KhanFliXCalendarDayRow(day: day)
+                        if justAired.isEmpty && upcoming.isEmpty {
+                            emptyState
+                        } else {
+                            if !justAired.isEmpty {
+                                groupHeading(String(localized: "Just aired"))
+                                ForEach(justAired, id: \.airDateIso) { day in
+                                    KhanFliXCalendarDayRow(day: day)
+                                        .id(day.airDateIso)
+                                }
                             }
-                        }
-                        if !model.upcoming.isEmpty {
-                            groupHeading(String(localized: "Coming up"))
-                            ForEach(model.upcoming, id: \.airDateIso) { day in
-                                KhanFliXCalendarDayRow(day: day)
+                            if !upcoming.isEmpty {
+                                groupHeading(String(localized: "Coming up"))
+                                    .id("upcoming-anchor")
+                                ForEach(upcoming, id: \.airDateIso) { day in
+                                    KhanFliXCalendarDayRow(day: day)
+                                        .id(day.airDateIso)
+                                }
                             }
                         }
                     }
+                    .padding(.horizontal, Theme.Spacing.screen)
+                    .padding(.vertical, Theme.Spacing.xl)
                 }
-                .padding(.horizontal, Theme.Spacing.screen)
-                .padding(.vertical, Theme.Spacing.xl)
             }
         }
         .onAppear { model.load() }
     }
 
-    private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.md) {
-            Text("Release Calendar")
-                .font(Theme.Font.screenTitle)
-                .foregroundStyle(Theme.Palette.textPrimary)
-            if model.isLoading {
-                ProgressView()
+    private func header(proxy: ScrollViewProxy, hasUpcoming: Bool) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.md) {
+                Text("Release Calendar")
+                    .font(Theme.Font.screenTitle)
+                    .foregroundStyle(Theme.Palette.textPrimary)
+                if model.isLoading {
+                    ProgressView()
+                }
+                Spacer()
+                if hasUpcoming {
+                    Button("Today") {
+                        withAnimation { proxy.scrollTo("upcoming-anchor", anchor: .top) }
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+            HStack(spacing: Theme.Spacing.sm) {
+                ForEach([KhanFliXCalendarFilter.all, .watchlistOnly, .premieres], id: \.name) { f in
+                    Button(f.label) { selectedFilter = f }
+                        .buttonStyle(.borderedProminent)
+                        .tint(selectedFilter == f ? Theme.Palette.accent : Color.white.opacity(0.15))
+                }
             }
         }
     }
