@@ -1,0 +1,92 @@
+diff --git a/iosApp/NuvioTV/Screens/Player/PostPlayView.swift b/iosApp/NuvioTV/Screens/Player/PostPlayView.swift
+index 1f2d7e1..d18cbb0 100644
+--- a/iosApp/NuvioTV/Screens/Player/PostPlayView.swift
++++ b/iosApp/NuvioTV/Screens/Player/PostPlayView.swift
+@@ -143,7 +143,7 @@ final class PostPlayMoreLikeThisLoader: ObservableObject {
+         #endif
+         Task { [weak self] in
+             let raw = (try? await MetaDetailsRepository.shared.moreLikeThisChecked(type: type, id: id)) ?? []
+-            self?.items = PostPlayMoreLikeThis.filter(raw, excludingId: id)
++            self?.items = NextKidsProfile.filter(PostPlayMoreLikeThis.filter(raw, excludingId: id))
+         }
+     }
+ 
+diff --git a/iosApp/NuvioTV/Screens/ProfileSelectionView.swift b/iosApp/NuvioTV/Screens/ProfileSelectionView.swift
+index 24229cb..be69d7b 100644
+--- a/iosApp/NuvioTV/Screens/ProfileSelectionView.swift
++++ b/iosApp/NuvioTV/Screens/ProfileSelectionView.swift
+@@ -109,7 +109,7 @@ struct ProfileSelectionView: View {
+                             Button {
+                                 requirePin(for: row, action: .select)
+                             } label: {
+-                                profileTile(name: profile.name, isPrimary: profile.profileIndex == 1) {
++                                profileTile(name: profile.name, isPrimary: profile.profileIndex == 1, isKids: NextKidsProfile.isKids(profile)) {
+                                     ZStack(alignment: .bottomTrailing) {
+                                         ProfileAvatar(profile: profile, size: avatarSize, avatars: model.avatars)
+                                         if profile.pinEnabled {
+@@ -416,9 +416,10 @@ struct ProfileSelectionView: View {
+     private func profileTile<Content: View>(
+         name: String,
+         isPrimary: Bool = false,
++        isKids: Bool = false,
+         @ViewBuilder avatar: () -> Content
+     ) -> some View {
+-        ProfileTileLabel(name: name, isPrimary: isPrimary, avatar: avatar)
++        ProfileTileLabel(name: name, isPrimary: isPrimary, isKids: isKids, avatar: avatar)
+     }
+ }
+ 
+@@ -428,13 +429,15 @@ struct ProfileSelectionView: View {
+ private struct ProfileTileLabel<Content: View>: View {
+     let name: String
+     var isPrimary: Bool = false
++    var isKids: Bool = false
+     let avatar: Content
+ 
+     @Environment(\.isFocused) private var isFocused
+ 
+-    init(name: String, isPrimary: Bool = false, @ViewBuilder avatar: () -> Content) {
++    init(name: String, isPrimary: Bool = false, isKids: Bool = false, @ViewBuilder avatar: () -> Content) {
+         self.name = name
+         self.isPrimary = isPrimary
++        self.isKids = isKids
+         self.avatar = avatar()
+     }
+ 
+@@ -455,6 +458,14 @@ private struct ProfileTileLabel<Content: View>: View {
+                     .padding(.horizontal, Theme.Spacing.md)
+                     .padding(.vertical, 4)
+                     .glassEffect(.regular, in: .capsule)
++            } else if isKids {
++                Text("KIDS")
++                    .font(Theme.Font.caption)
++                    .tracking(2)
++                    .foregroundStyle(Color.cyan)
++                    .padding(.horizontal, Theme.Spacing.md)
++                    .padding(.vertical, 4)
++                    .glassEffect(.regular, in: .capsule)
+             }
+         }
+         .animation(.easeOut(duration: 0.18), value: isFocused)
+diff --git a/iosApp/NuvioTV/Screens/SearchViewModel.swift b/iosApp/NuvioTV/Screens/SearchViewModel.swift
+index cd6fd14..677c70a 100644
+--- a/iosApp/NuvioTV/Screens/SearchViewModel.swift
++++ b/iosApp/NuvioTV/Screens/SearchViewModel.swift
+@@ -350,7 +350,7 @@ final class SearchViewModel: ObservableObject {
+             refreshEmptyState()
+             return
+         }
+-        rows = SearchResultsAdapter.rows(from: state, mode: rowsMode)
++        rows = NextKidsProfile.filterSections(SearchResultsAdapter.rows(from: state, mode: rowsMode))
+         adoptExtras(from: state)
+         isLoading = state.isLoading || (state.peopleLoading && rows.isEmpty)
+         refreshEmptyState()
+@@ -436,7 +436,7 @@ final class SearchViewModel: ObservableObject {
+                 now: now,
+                 relation: self.holdRelation(incoming: incoming)
+             ) {
+-                self.rows = released
++                self.rows = NextKidsProfile.filterSections(released)
+                 self.adoptExtras(from: stale ? nil : state)
+                 if stale { self.isLoading = true }
+                 self.refreshEmptyState()
