@@ -1,29 +1,28 @@
 diff --git a/iosApp/NuvioTV/ContentView.swift b/iosApp/NuvioTV/ContentView.swift
-index f7e3ee1..410d366 100644
+index c229ba2..d0b1d8d 100644
 --- a/iosApp/NuvioTV/ContentView.swift
 +++ b/iosApp/NuvioTV/ContentView.swift
-@@ -157,7 +157,10 @@ struct ContentView: View {
-     /// remounts the whole shell ~70ms later (see AppThemeModel.reseedNow).
-     private func enterProfile(_ final: IdentityState) {
-         startupUnlock.apply(.entered)
+@@ -167,7 +167,10 @@ struct ContentView: View {
+         let next = ProfileSession(key: key, owned: [appTheme, posterStyle, cardDepth, WatchedBadgeIndex.shared,
+                                                     AddonHealthStore.shared, topShelf, home])
+         session = next
 +        // Fork (KhanFliX NeXt): steps for the freeze report.
-+        NextBreadcrumbs.note("enter: theme seed")
-         appTheme.reseedNow()
++        NextBreadcrumbs.note("enter: session start")
+         next.start()
 +        NextBreadcrumbs.note("enter: theme \(appTheme.paletteKey); mounting Home")
-         enteredIdentity = final
-         identity.isEntered = true
-         entered = true
-@@ -224,7 +227,7 @@ struct ContentView: View {
+         SessionLog.start(next, via: via)
+         #if DEBUG
+         let replaceAfter = UserDefaults.standard.double(forKey: "debug.identityReplaceActiveRowAfterSec")
+@@ -255,6 +258,7 @@ struct ContentView: View {
+                         rootCoverActive: deepLink != nil
+                     )
                      .environmentObject(auth)
-                     // FEAT-64: once a profile is entered, like Library/Detail's own
-                     // `WatchedRepository.ensureLoaded()` (never before the profile is known).
--                    .onAppear { WatchedBadgeIndex.shared.start() }
-+                    .onAppear { NextBreadcrumbs.note("Home shell appeared"); WatchedBadgeIndex.shared.start() }
++                    .onAppear { NextBreadcrumbs.note("Home shell appeared") }
                      #if DEBUG
                      // UI-leg teardown: the fixture size restore runs on the entered profile only.
                      .modifier(SubtitleSizeRestoreHook())
 diff --git a/iosApp/NuvioTV/Screens/HomeView.swift b/iosApp/NuvioTV/Screens/HomeView.swift
-index 1883cec..f6ff2c7 100644
+index c0bba1a..c0e1b7c 100644
 --- a/iosApp/NuvioTV/Screens/HomeView.swift
 +++ b/iosApp/NuvioTV/Screens/HomeView.swift
 @@ -1378,6 +1378,7 @@ struct HomeView: View {

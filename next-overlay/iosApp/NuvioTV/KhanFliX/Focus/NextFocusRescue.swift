@@ -192,6 +192,10 @@ final class NextFocusRescue {
         } else {
             report += "\nStuck in: (the main thread could not be read)"
         }
+        let others = NextMainStack.sampleOthers()
+        if !others.isEmpty {
+            report += "\nOther threads: " + others.joined(separator: "  ||  ")
+        }
         UserDefaults.standard.set(report, forKey: NextFocusRescue.hangReportKey)
         UserDefaults.standard.synchronize()
     }
@@ -225,19 +229,27 @@ nonisolated enum NextMainStack {
         sigaction(SIGUSR2, &action, nil)
     }
 
-    /// From the watch thread: the main thread's frames below the signal handler, or nil.
-    static func sample() -> [String]? {
-        guard let main = mainThread else { return nil }
+    private struct Frame {
+        let image: String
+        let offset: UInt
+        let symbol: String
+        var line: String {
+            let name = symbol.count > 70 ? String(symbol.prefix(70)) + "…" : symbol
+            return "\(image)+0x\(String(offset, radix: 16)) \(name)"
+        }
+    }
+
+    /// Signals [thread] and reads the frames its handler recorded, below the handler itself.
+    private static func capture(_ thread: pthread_t) -> [Frame]? {
         nextStackReady = 0
-        guard pthread_kill(main, SIGUSR2) == 0 else { return nil }
+        guard pthread_kill(thread, SIGUSR2) == 0 else { return nil }
         var waited = 0
         while nextStackReady == 0, waited < 100 {
             usleep(10_000)
             waited += 1
         }
         guard nextStackReady == 1 else { return nil }
-        var lines: [String] = []
-        var pastHandler = false
+        var frames: [Frame] = []
         for index in 0..<Int(nextStackFrameCount) {
             guard let address = nextStackFrames[index] else { continue }
             var info = Dl_info()
@@ -249,25 +261,50 @@ nonisolated enum NextMainStack {
                 if let base = info.dli_fbase { offset = UInt(bitPattern: address) &- UInt(bitPattern: base) }
                 if let name = info.dli_sname { symbol = String(cString: name) }
             }
-            // The first frames are the handler itself; the stuck code starts after _sigtramp.
-            if !pastHandler {
-                if symbol.contains("sigtramp") { pastHandler = true }
-                continue
-            }
-            if symbol.count > 70 { symbol = String(symbol.prefix(70)) + "…" }
-            lines.append("\(image)+0x\(String(offset, radix: 16)) \(symbol)")
-            if lines.count >= 22 { break }
+            frames.append(Frame(image: image, offset: offset, symbol: symbol))
         }
-        // No _sigtramp seen (names stripped): keep everything after the handler's own frame.
-        if !pastHandler {
-            return (1..<Int(nextStackFrameCount)).prefix(22).compactMap { index in
-                guard let address = nextStackFrames[index] else { return nil }
-                var info = Dl_info()
-                guard dladdr(address, &info) != 0, let base = info.dli_fbase else { return "\(address)" }
-                let image = info.dli_fname.map { (String(cString: $0) as NSString).lastPathComponent } ?? "?"
-                let symbol = info.dli_sname.map { String(String(cString: $0).prefix(70)) } ?? ""
-                return "\(image)+0x\(String(UInt(bitPattern: address) &- UInt(bitPattern: base), radix: 16)) \(symbol)"
+        // The first frames are the handler itself; the interrupted code starts after _sigtramp.
+        if let tramp = frames.firstIndex(where: { $0.symbol.contains("sigtramp") }) {
+            return Array(frames.dropFirst(tramp + 1))
+        }
+        return Array(frames.dropFirst())
+    }
+
+    /// From the watch thread: the main thread's frames below the signal handler, or nil.
+    static func sample() -> [String]? {
+        guard let main = mainThread, let frames = capture(main) else { return nil }
+        return frames.prefix(22).map(\.line)
+    }
+
+    /// From the watch thread: every other thread that is running the app's own code, as its first
+    /// system frame (where it waits) and the app's own frames, so a lock holder can be named.
+    static func sampleOthers() -> [String] {
+        guard let main = mainThread else { return [] }
+        let me = pthread_self()
+        var list: thread_act_array_t?
+        var count: mach_msg_type_number_t = 0
+        guard task_threads(mach_task_self_, &list, &count) == KERN_SUCCESS, let list else { return [] }
+        var threads: [pthread_t] = []
+        for index in 0..<Int(count) {
+            let port = list[index]
+            if let thread = pthread_from_mach_thread_np(port),
+               pthread_equal(thread, main) == 0, pthread_equal(thread, me) == 0 {
+                threads.append(thread)
             }
+            mach_port_deallocate(mach_task_self_, port)
+        }
+        vm_deallocate(mach_task_self_, vm_address_t(UInt(bitPattern: list)),
+                      vm_size_t(Int(count) * MemoryLayout<thread_act_t>.stride))
+        var lines: [String] = []
+        for thread in threads {
+            guard let frames = capture(thread) else { continue }
+            let own = frames.filter { $0.image == "NuvioTV" }
+            guard !own.isEmpty else { continue }
+            var parts: [String] = []
+            if let wait = frames.first { parts.append(wait.line) }
+            parts += own.prefix(10).map { "NuvioTV+0x\(String($0.offset, radix: 16))" }
+            lines.append("T\(lines.count + 1): " + parts.joined(separator: " "))
+            if lines.count >= 5 { break }
         }
         return lines
     }

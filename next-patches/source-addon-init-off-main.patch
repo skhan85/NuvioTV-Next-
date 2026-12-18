@@ -1,0 +1,17 @@
+diff --git a/shared/src/commonMain/kotlin/com/nuvio/app/features/addons/AddonRepository.kt b/shared/src/commonMain/kotlin/com/nuvio/app/features/addons/AddonRepository.kt
+index 113fecf..3bcdcf2 100644
+--- a/shared/src/commonMain/kotlin/com/nuvio/app/features/addons/AddonRepository.kt
++++ b/shared/src/commonMain/kotlin/com/nuvio/app/features/addons/AddonRepository.kt
+@@ -91,7 +91,11 @@ object AddonRepository {
+ 
+     /** Serve (9.2.3): the bootstrap is the owner's V2, reserved once per generation. */
+     fun initialize() {
+-        owner.serve()
++        // KhanFliX NeXt: Serve reads the identity token under the identity commit lock. Callers
++        // include SwiftUI's onAppear on the main thread (Home, Discover, Search, Settings), and a
++        // main thread parked on that lock froze the app while Home mounted after a profile pick.
++        // Serve already runs from Dispatchers.Default for every gate emission, so do the same here.
++        scope.launch { owner.serve() }
+     }
+ 
+     /** Reset (decision AP: also for the same slot). [profileId] is read by the next Serve from the context. */
