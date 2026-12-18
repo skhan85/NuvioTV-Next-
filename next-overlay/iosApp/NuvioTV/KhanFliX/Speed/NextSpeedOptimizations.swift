@@ -58,7 +58,8 @@ enum NextDetailPrefetch {
 
 /// Opens the focused or best-pick stream link ahead (a 1-byte ranged GET, then header + tail
 /// warm-up on the redirected final URL) so debrid/CDN redirects are resolved and the file's
-/// header/index are hot before Infuse or the built-in player opens.
+/// header/index are hot before Infuse or the built-in player opens. Only the row focus rests on
+/// (0.6 s) is warmed, one at a time.
 /// Links that return 4xx/5xx (other than 416) are recorded in `dead`.
 /// Off switch: `UserDefaults` key `fork_stream_warmup` = false.
 @MainActor
@@ -68,6 +69,13 @@ final class NextStreamWarmup: ObservableObject {
 
     @Published private(set) var dead: Set<String> = []
     private var warmed: [String: Date] = [:]
+    /// The one warm-up running now. Moving to another row cancels it, so scrolling down a long
+    /// list no longer starts an 8 MB download for every row the remote passes over (which slowed
+    /// the pictures and everything else that needed the network).
+    private var current: Task<Void, Never>?
+    private var currentURL: String?
+    /// How long focus must rest on a row before its link is warmed.
+    static let restNanoseconds: UInt64 = 600_000_000
     private let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 12
@@ -85,8 +93,9 @@ final class NextStreamWarmup: ObservableObject {
               let url = URL(string: urlString) else { return }
 
         if let at = warmed[urlString], Date().timeIntervalSince(at) < 300 { return }
-        if warmed.count > 200 { warmed.removeAll() }
-        warmed[urlString] = Date()
+        if currentURL == urlString { return }
+        current?.cancel()
+        currentURL = urlString
 
         var request = URLRequest(url: url)
         request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
@@ -95,16 +104,21 @@ final class NextStreamWarmup: ObservableObject {
 
         let session = self.session
         let originalHost = url.host
-        Task { @MainActor [weak self] in
+        current = Task { @MainActor [weak self] in
+            defer { if self?.currentURL == urlString { self?.currentURL = nil } }
+            try? await Task.sleep(nanoseconds: Self.restNanoseconds)
+            guard !Task.isCancelled else { return }
             guard let result = try? await session.bytes(for: request) else { return }
             let (bytes, response) = result
             bytes.task.cancel()
-            guard let http = response as? HTTPURLResponse else { return }
+            guard !Task.isCancelled, let http = response as? HTTPURLResponse else { return }
             let status = http.statusCode
             if status >= 400, status != 416 {
                 self?.dead.insert(urlString)
                 return
             }
+            if (self?.warmed.count ?? 0) > 200 { self?.warmed.removeAll() }
+            self?.warmed[urlString] = Date()
             guard let finalURL = http.url, let total = Self.totalSize(from: http) else { return }
             await Self.readRange(
                 finalURL,
@@ -113,7 +127,7 @@ final class NextStreamWarmup: ObservableObject {
                 range: "bytes=0-4194303",
                 session: session
             )
-            if total > 16_777_216 {
+            if total > 16_777_216, !Task.isCancelled {
                 await Self.readRange(
                     finalURL,
                     headers: reqHeaders,
