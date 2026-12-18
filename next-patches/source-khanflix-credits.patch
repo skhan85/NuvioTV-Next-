@@ -1,0 +1,48 @@
+diff --git a/shared/src/commonMain/kotlin/com/nuvio/app/features/player/external/ExternalPlaybackProgress.kt b/shared/src/commonMain/kotlin/com/nuvio/app/features/player/external/ExternalPlaybackProgress.kt
+index d211c7d..3980e52 100644
+--- a/shared/src/commonMain/kotlin/com/nuvio/app/features/player/external/ExternalPlaybackProgress.kt
++++ b/shared/src/commonMain/kotlin/com/nuvio/app/features/player/external/ExternalPlaybackProgress.kt
+@@ -40,6 +40,19 @@ private val externalPlaybackScope =
+  * the background, failures are logged.
+  */
+ fun recordExternalPlaybackProgress(session: ExternalPlaybackSession, positionSec: Double) {
++    // KhanFliX: reaching IntroDB's end credits counts as watched to the end. When the credits
++    // weren't looked up yet (the app was closed while Infuse played), look them up now and record
++    // again if the position reached them.
++    val playback = session.playbackSession
++    if (!com.nuvio.app.khanflix.credits.KhanFliXCredits.isLookedUp(playback)) {
++        com.nuvio.app.khanflix.credits.KhanFliXCredits.lookupThen(playback) { start ->
++            val durationMs = session.durationMs?.takeIf { it > 0L }
++                ?: runCatching { activeProfileProgressDurationMs(playback) }.getOrNull()
++            if (com.nuvio.app.khanflix.credits.KhanFliXCredits.reached(positionSec, durationMs, start) == true) {
++                recordExternalPlaybackProgress(session, positionSec)
++            }
++        }
++    }
+     try {
+         writeExternalPlaybackProgress(
+             session = session,
+@@ -100,7 +113,9 @@ internal fun writeExternalPlaybackProgress(
+     val playback = session.playbackSession
+     val durationMs = session.durationMs?.takeIf { it > 0L }
+         ?: existingDurationMs(playback)?.takeIf { it > 0L }
+-    val plan = planExternalPlaybackProgress(positionSec = positionSec, durationMs = durationMs) ?: return
++    // KhanFliX: a position in the end credits is recorded as the full length (KhanFliXCredits).
++    val judgedSec = com.nuvio.app.khanflix.credits.KhanFliXCredits.judged(playback, positionSec, durationMs)
++    val plan = planExternalPlaybackProgress(positionSec = judgedSec, durationMs = durationMs) ?: return
+     upsert(playback, plan.snapshot)
+     val percent = plan.stopScrobblePercent ?: return
+     val media = buildTrackingMediaReference(
+diff --git a/shared/src/commonMain/kotlin/com/nuvio/app/features/player/external/ExternalPlaybackReturn.kt b/shared/src/commonMain/kotlin/com/nuvio/app/features/player/external/ExternalPlaybackReturn.kt
+index 8fe8090..31b0851 100644
+--- a/shared/src/commonMain/kotlin/com/nuvio/app/features/player/external/ExternalPlaybackReturn.kt
++++ b/shared/src/commonMain/kotlin/com/nuvio/app/features/player/external/ExternalPlaybackReturn.kt
+@@ -121,6 +121,8 @@ internal class ExternalPlaybackReturnHandler(
+             durationMs = resolvedDurationMs,
+         )
+         synchronized(lock) { save(json.encodeToString(session)) }
++        // KhanFliX: look the end credits up while the player opens (KhanFliXCredits).
++        com.nuvio.app.khanflix.credits.KhanFliXCredits.prefetch(playbackSession)
+         return session
+     }
+ 
