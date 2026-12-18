@@ -17,13 +17,27 @@ final class KhanFliXLibraryBadgeStore: ObservableObject {
     @Published private(set) var savedIds: Set<String> = []
     private var watcher: FlowWatcher?
 
+    private var started = false
+
     private init() {
-        LibraryRepository.shared.ensureLoaded()
-        watcher = FlowWatcherKt.watch(LibraryRepository.shared.uiState) { [weak self] emitted in
-            guard let self, let state = emitted as? LibraryUiState else { return }
-            let ids = Set(state.items.map { $0.id })
-            if ids != self.savedIds {
-                self.savedIds = ids
+        startIfNeeded()
+    }
+
+    /// Defer Kotlin repository load & FlowWatcher subscription off SwiftUI's synchronous body
+    /// evaluation pass (`PosterCard.body`), so reading `savedIds` on first paint never blocks
+    /// `SwiftUI::Update::dispatchActions`.
+    func startIfNeeded() {
+        guard !started else { return }
+        started = true
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            LibraryRepository.shared.ensureLoaded()
+            self.watcher = FlowWatcherKt.watch(LibraryRepository.shared.uiState) { [weak self] emitted in
+                guard let self, let state = emitted as? LibraryUiState else { return }
+                let ids = Set(state.items.map { $0.id })
+                if ids != self.savedIds {
+                    self.savedIds = ids
+                }
             }
         }
     }
