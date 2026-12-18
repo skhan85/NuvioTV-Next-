@@ -1,3 +1,4 @@
+import Combine
 import Darwin
 import Foundation
 import UIKit
@@ -34,8 +35,9 @@ nonisolated enum NextBreadcrumbs {
 /// Saad's Apple TV showed "Switching profiles", then the picker, and then nothing moved. Two
 /// different faults look the same from the couch, so this watches for both:
 /// - Input stranded: no switching cover is up, yet the window the remote talks to is not the
-///   app's window, or nothing on screen has focus. Every second it hands input back to the app's
-///   window and asks for focus again, and counts how often it had to.
+///   app's window, or nothing on screen has focus. Every second, for 20 seconds after the
+///   switching cover was up, it hands input back to the app's window and asks for focus again,
+///   and counts how often it had to.
 /// - A real hang: the main thread stops answering. A background thread notices after 4 seconds
 ///   and saves what was happening; the next launch shows it under "Who's watching?".
 @MainActor
@@ -46,6 +48,14 @@ final class NextFocusRescue {
     private var timer: Timer?
     private(set) var rescues = 0
     private var strandedTicks = 0
+    /// When the switching cover was last seen up. Input is only put back within
+    /// `rescueWindow` seconds of that: the freeze this guards against happens right after a
+    /// profile switch, and acting at any other time (the player, a screen mid-transition, where
+    /// nothing is focused on purpose) would pull focus around while Saad browses.
+    /// Starts at launch, so the first profile pick (no cover yet) is covered too.
+    private var coverLastSeen = Date()
+    private static let rescueWindow: TimeInterval = 20
+    private var coverWatch: AnyCancellable?
     private nonisolated(unsafe) var lastMainAnswer = Date()
     private nonisolated(unsafe) var hangSaved = false
 
@@ -53,6 +63,10 @@ final class NextFocusRescue {
         guard timer == nil else { return }
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
             MainActor.assumeIsolated { NextFocusRescue.shared.tick() }
+        }
+        // A cover shorter than a tick still opens the window.
+        coverWatch = IdentityModel.shared.$coverKind.sink { kind in
+            if kind != nil { MainActor.assumeIsolated { NextFocusRescue.shared.coverLastSeen = Date() } }
         }
         startHangWatch()
     }
@@ -131,9 +145,12 @@ final class NextFocusRescue {
     }()
 
     private func tick() {
-        lastMainAnswer = Date()
+        let now = Date()
+        lastMainAnswer = now
+        if IdentityModel.shared.coverVisible { coverLastSeen = now }
         guard UIApplication.shared.applicationState == .active,
               !IdentityModel.shared.coverVisible,
+              now.timeIntervalSince(coverLastSeen) < Self.rescueWindow,
               let main = IdentityCoverWindow.mainWindow(), !main.isHidden else { strandedTicks = 0; return }
         let key = IdentityCoverWindow.activeScene()?.keyWindow
         let place = Self.focusPlace(in: main)

@@ -1,0 +1,173 @@
+diff --git a/iosApp/NuvioTV/DesignSystem/ArtworkURLUpgrade.swift b/iosApp/NuvioTV/DesignSystem/ArtworkURLUpgrade.swift
+index bade91b..56e69c9 100644
+--- a/iosApp/NuvioTV/DesignSystem/ArtworkURLUpgrade.swift
++++ b/iosApp/NuvioTV/DesignSystem/ArtworkURLUpgrade.swift
+@@ -10,11 +10,13 @@ import Foundation
+ ///
+ /// | Host | Role | From | To |
+ /// |---|---|---|---|
+-/// | `image.tmdb.org` | `.poster` | `/t/p/w92…w500/` | `/t/p/w780/` |
++/// | `image.tmdb.org` | `.poster` | `/t/p/w92…w342/` | `/t/p/w500/` (KhanFliX NeXt; was `w780`) |
++/// | `image.tmdb.org` | `.posterSharp` | `/t/p/w92…w500/` | `/t/p/w780/` |
+ /// | `image.tmdb.org` | `.posterLarge` | `/t/p/w92…w780/` | `/t/p/original/` |
+ /// | `image.tmdb.org` | `.backdrop` | `/t/p/w300, w780, w1280/` | `/t/p/original/` |
+ /// | `image.tmdb.org` | `.logo` | `/t/p/w45…w500/` | `/t/p/original/`, except `.svg` (ImageIO cannot decode SVG) |
+-/// | `images.metahub.space` | `.poster`, `.posterLarge` | `/poster/small/`, `/poster/medium/` | `/poster/large/` |
++/// | `images.metahub.space` | `.poster` | `/poster/small/` | `/poster/medium/` (KhanFliX NeXt) |
++/// | `images.metahub.space` | `.posterSharp`, `.posterLarge` | `/poster/small/`, `/poster/medium/` | `/poster/large/` |
+ /// | `images.metahub.space` | `.backdrop`, `.logo` | — | nil (large serves the same file as medium) |
+ /// | anything else | any | — | nil |
+ ///
+@@ -24,6 +26,10 @@ import Foundation
+ nonisolated enum ArtworkURLUpgrade {
+     nonisolated enum Role: Sendable, Hashable {
+         case poster
++        /// KhanFliX NeXt: the old `.poster` rule (TMDB `w780`, metahub `large`), for a poster card
++        /// drawn taller than a `w500` / metahub `medium` file (750 px). Only `PosterCard` picks it,
++        /// and only for its largest styles.
++        case posterSharp
+         case posterLarge
+         case backdrop
+         case logo
+@@ -32,7 +38,11 @@ nonisolated enum ArtworkURLUpgrade {
+     private static let tmdbHost = "image.tmdb.org"
+     private static let metahubHost = "images.metahub.space"
+ 
+-    private static let tmdbPosterSources: Set<String> = ["w92", "w154", "w185", "w342", "w500"]
++    /// KhanFliX NeXt: `.poster` now stops at `w500` (500 × 750). A default 220 pt card is 440 × 660 px
++    /// on a 4K Apple TV, so `w780` downloaded 2 to 3 times the bytes for no visible gain, and every
++    /// row's posters arrived that much later (six downloads at a time).
++    private static let tmdbPosterSources: Set<String> = ["w92", "w154", "w185", "w342"]
++    private static let tmdbPosterSharpSources: Set<String> = ["w92", "w154", "w185", "w342", "w500"]
+     private static let tmdbPosterLargeSources: Set<String> = ["w92", "w154", "w185", "w342", "w500", "w780"]
+     private static let tmdbBackdropSources: Set<String> = ["w300", "w780", "w1280"]
+     private static let tmdbLogoSources: Set<String> = ["w45", "w92", "w154", "w185", "w300", "w500"]
+@@ -75,7 +85,8 @@ nonisolated enum ArtworkURLUpgrade {
+             upgraded(url, role: .posterLarge),   // TMDB: original; metahub: large
+             upgraded(url, role: .backdrop),      // TMDB: original (a w1280 backdrop has no poster rule)
+             upgraded(url, role: .logo),
+-            upgraded(url, role: .poster),        // TMDB: w780; metahub: large
++            upgraded(url, role: .posterSharp),   // TMDB: w780; metahub: large
++            upgraded(url, role: .poster),        // TMDB: w500; metahub: medium
+             url,
+         ]
+         for candidate in candidates {
+@@ -125,6 +136,9 @@ nonisolated enum ArtworkURLUpgrade {
+         switch role {
+         case .poster:
+             sources = tmdbPosterSources
++            target = "w500"
++        case .posterSharp:
++            sources = tmdbPosterSharpSources
+             target = "w780"
+         case .posterLarge:
+             sources = tmdbPosterLargeSources
+@@ -146,7 +160,11 @@ nonisolated enum ArtworkURLUpgrade {
+ 
+     private static func rewriteMetahub(_ s: String, role: Role) -> String? {
+         switch role {
+-        case .poster, .posterLarge: break
++        case .poster:
++            // KhanFliX NeXt: medium is 500 × 750, enough for a default poster card at 4K.
++            guard let range = s.range(of: "/poster/small/") else { return nil }
++            return s.replacingCharacters(in: range, with: "/poster/medium/")
++        case .posterSharp, .posterLarge: break
+         case .backdrop, .logo: return nil
+         }
+         for from in ["/poster/small/", "/poster/medium/"] {
+diff --git a/iosApp/NuvioTV/DesignSystem/PosterCard.swift b/iosApp/NuvioTV/DesignSystem/PosterCard.swift
+index 56c3edf..ac18919 100644
+--- a/iosApp/NuvioTV/DesignSystem/PosterCard.swift
++++ b/iosApp/NuvioTV/DesignSystem/PosterCard.swift
+@@ -1039,6 +1039,8 @@ struct PosterCard: View {
+ 
+     @Environment(\.isFocused) private var isFocused
+     @Environment(\.posterStyle) private var style
++    /// KhanFliX NeXt: picks the poster file size (see `posterUpgrade`).
++    @Environment(\.displayScale) private var khanflixDisplayScale
+     /// FEAT-14: opt-in accent focus ring, default OFF. Read independently (same UserDefaults key
+     /// as `AppearanceSettingsPane`'s toggle) rather than threaded through props, so every card
+     /// picks up the setting without a prop-drilling pass through every call site. When OFF the
+@@ -1076,6 +1078,14 @@ struct PosterCard: View {
+     private var resolvedWidth: CGFloat { width ?? style.width }
+     private var resolvedHeight: CGFloat { height ?? style.height }
+ 
++    /// KhanFliX NeXt: a `w500` / metahub `medium` file is 750 px tall. Cards drawn at or under that
++    /// take it (`.poster`); only a taller card asks for the 2 to 3 times larger `w780` / `large`
++    /// file (`.posterSharp`). Home's poster prewarm uses `.poster` too, so the default card finds
++    /// its file already in memory.
++    private var posterUpgrade: ArtworkURLUpgrade.Role {
++        resolvedHeight * khanflixDisplayScale > 760 ? .posterSharp : .poster
++    }
++
+     /// beta.19-rc1 verdict (I1, BUG-134; critique #22): the decode request a poster card of this size
+     /// draws with. Defined once so a prefetch that warms the card's bitmap before the card exists (the
+     /// folder page's reveal, the Home row-poster prewarm) asks for exactly what the card will ask for:
+@@ -1153,7 +1163,7 @@ struct PosterCard: View {
+             // Review r1 P3-4: the colour sampling (and with it CachedAsyncImage's per-image `.task`) is
+             // attached only when Card Depth's colour option is on; the call site's type is unchanged.
+             depthSampled(CachedAsyncImage(string: imageURL, fallback: fallbackImageURL,
+-                             decodeSize: .points(width: resolvedWidth, height: resolvedHeight), upgrade: .poster))
++                             decodeSize: .points(width: resolvedWidth, height: resolvedHeight), upgrade: posterUpgrade))
+                 .frame(width: resolvedWidth - 2 * inset, height: resolvedHeight - 2 * inset)
+                 // BUG-31: CachedAsyncImage is `.fill` with no clip of its own, and this frame is
+                 // always exactly 2:3 — so off-ratio artwork overflows it and the hover lift copies
+diff --git a/iosApp/NuvioTVTests/ArtworkURLUpgradeTests.swift b/iosApp/NuvioTVTests/ArtworkURLUpgradeTests.swift
+index 4d1a2a4..2e6220a 100644
+--- a/iosApp/NuvioTVTests/ArtworkURLUpgradeTests.swift
++++ b/iosApp/NuvioTVTests/ArtworkURLUpgradeTests.swift
+@@ -15,14 +15,22 @@ final class ArtworkURLUpgradeTests: XCTestCase {
+ 
+     // MARK: TMDB posters
+ 
+-    func testTmdbPosterW500ToW780() {
+-        XCTAssertEqual(ArtworkURLUpgrade.upgraded(tmdb("w500"), role: .poster), tmdb("w780"))
+-        XCTAssertEqual(ArtworkURLUpgrade.upgraded(tmdb("w342"), role: .poster), tmdb("w780"))
+-        XCTAssertEqual(ArtworkURLUpgrade.upgraded(tmdb("w92"), role: .poster), tmdb("w780"))
++    // KhanFliX NeXt: `.poster` stops at w500 (enough for a 220 pt card at 4K); `.posterSharp` is the
++    // old w780 rule, for taller cards.
++    func testTmdbPosterSmallToW500() {
++        XCTAssertEqual(ArtworkURLUpgrade.upgraded(tmdb("w342"), role: .poster), tmdb("w500"))
++        XCTAssertEqual(ArtworkURLUpgrade.upgraded(tmdb("w92"), role: .poster), tmdb("w500"))
++        XCTAssertNil(ArtworkURLUpgrade.upgraded(tmdb("w500"), role: .poster))
+         // The URL overload gives the same answer.
+         XCTAssertEqual(
+-            ArtworkURLUpgrade.upgraded(URL(string: tmdb("w500"))!, role: .poster),
+-            URL(string: tmdb("w780"))!)
++            ArtworkURLUpgrade.upgraded(URL(string: tmdb("w342"))!, role: .poster),
++            URL(string: tmdb("w500"))!)
++    }
++
++    func testTmdbPosterSharpToW780() {
++        XCTAssertEqual(ArtworkURLUpgrade.upgraded(tmdb("w500"), role: .posterSharp), tmdb("w780"))
++        XCTAssertEqual(ArtworkURLUpgrade.upgraded(tmdb("w342"), role: .posterSharp), tmdb("w780"))
++        XCTAssertNil(ArtworkURLUpgrade.upgraded(tmdb("w780"), role: .posterSharp))
+     }
+ 
+     func testTmdbPosterW780Unchanged() {
+@@ -65,8 +73,10 @@ final class ArtworkURLUpgradeTests: XCTestCase {
+     // MARK: metahub
+ 
+     func testMetahubPosterSmallAndMediumToLarge() {
+-        XCTAssertEqual(ArtworkURLUpgrade.upgraded(metahub("poster", "small"), role: .poster), metahub("poster", "large"))
+-        XCTAssertEqual(ArtworkURLUpgrade.upgraded(metahub("poster", "medium"), role: .poster), metahub("poster", "large"))
++        // KhanFliX NeXt: `.poster` takes small to medium (500 × 750) and leaves medium alone.
++        XCTAssertEqual(ArtworkURLUpgrade.upgraded(metahub("poster", "small"), role: .poster), metahub("poster", "medium"))
++        XCTAssertNil(ArtworkURLUpgrade.upgraded(metahub("poster", "medium"), role: .poster))
++        XCTAssertEqual(ArtworkURLUpgrade.upgraded(metahub("poster", "medium"), role: .posterSharp), metahub("poster", "large"))
+         XCTAssertEqual(ArtworkURLUpgrade.upgraded(metahub("poster", "medium"), role: .posterLarge), metahub("poster", "large"))
+     }
+ 
+@@ -108,10 +118,10 @@ final class ArtworkURLUpgradeTests: XCTestCase {
+ 
+     func testQueryStringKept() {
+         XCTAssertEqual(
+-            ArtworkURLUpgrade.upgraded("https://image.tmdb.org/t/p/w500/p.jpg?lang=en&v=3", role: .poster),
++            ArtworkURLUpgrade.upgraded("https://image.tmdb.org/t/p/w500/p.jpg?lang=en&v=3", role: .posterSharp),
+             "https://image.tmdb.org/t/p/w780/p.jpg?lang=en&v=3")
+         XCTAssertEqual(
+-            ArtworkURLUpgrade.upgraded("https://images.metahub.space/poster/medium/tt0111161/img?x=1", role: .poster),
++            ArtworkURLUpgrade.upgraded("https://images.metahub.space/poster/medium/tt0111161/img?x=1", role: .posterSharp),
+             "https://images.metahub.space/poster/large/tt0111161/img?x=1")
+     }
+ 
