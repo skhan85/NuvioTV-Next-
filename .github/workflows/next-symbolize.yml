@@ -1,0 +1,42 @@
+name: NeXt symbolize hang stack
+on:
+  push:
+    branches: [claude/next-symbolize]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  symbolize:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - build: "0.3.1037"
+            run: "50075954742"
+            offs: "0x99b950 0xe6af0c 0xe5fdb0 0xf25708 0xf23f94 0x195ecc0 0x5bdfa8 0x574278"
+          - build: "0.3.1035"
+            run: "49970348596"
+            offs: "0x998944 0xe67dd4 0xe5cc78 0xf20824 0xf225d0 0xf20e5c 0x195adb8 0x5baf98 0x571268"
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: khanflix-next-dsyms-${{ matrix.build }}
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
+          path: dsyms
+      - name: Symbolize
+        run: |
+          sudo apt-get install -y -q llvm >/dev/null 2>&1 || true
+          SYM=$(ls /usr/bin/llvm-symbolizer* | head -1)
+          DW=$(find dsyms -path '*NuvioTV.app.dSYM*DWARF*' -type f | head -1)
+          echo "dwarf: $DW"
+          ls -R dsyms | head -40
+          BASE=$(llvm-objdump --macho --private-headers "$DW" 2>/dev/null | awk '/segname __TEXT/{f=1} f&&/vmaddr/{print $2; exit}')
+          [ -z "$BASE" ] && BASE=0x100000000
+          echo "base $BASE"
+          for o in ${{ matrix.offs }}; do
+            a=$(printf '0x%x' $(( BASE + o - 1 )))
+            out=$($SYM --obj="$DW" --inlining --demangle --functions=linkage -C "$a" 2>&1 | grep -v '^$' | tr '\n' ' ')
+            echo "${{ matrix.build }} $o => $out"
+            echo "::notice title=${{ matrix.build }} $o::$out"
+          done
