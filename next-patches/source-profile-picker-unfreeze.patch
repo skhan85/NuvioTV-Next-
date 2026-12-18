@@ -1,5 +1,5 @@
 diff --git a/iosApp/NuvioTV/Screens/ProfileSelectionView.swift b/iosApp/NuvioTV/Screens/ProfileSelectionView.swift
-index 95d7901..e7ad5f5 100644
+index a1d6faa..313cb94 100644
 --- a/iosApp/NuvioTV/Screens/ProfileSelectionView.swift
 +++ b/iosApp/NuvioTV/Screens/ProfileSelectionView.swift
 @@ -62,6 +62,13 @@ struct ProfileSelectionView: View {
@@ -254,7 +254,7 @@ index 95d7901..e7ad5f5 100644
 +    }
 +}
 diff --git a/iosApp/NuvioTV/Screens/ProfilesViewModel.swift b/iosApp/NuvioTV/Screens/ProfilesViewModel.swift
-index a3cc1b2..748ac0e 100644
+index 4b0454a..2b05b0c 100644
 --- a/iosApp/NuvioTV/Screens/ProfilesViewModel.swift
 +++ b/iosApp/NuvioTV/Screens/ProfilesViewModel.swift
 @@ -38,6 +38,12 @@ final class ProfilesViewModel: ObservableObject {
@@ -272,7 +272,7 @@ index a3cc1b2..748ac0e 100644
  
 @@ -89,12 +95,23 @@ final class ProfilesViewModel: ObservableObject {
      @discardableResult
-     func selectAndEnter(_ row: DisplayedProfile, origin: SelectOrigin, enter: @escaping (IdentityState) -> Void) async -> Bool {
+     func selectAndEnter(_ row: DisplayedProfile, origin: SelectOrigin, enter: @escaping (IdentityState, SessionKey) -> Void) async -> Bool {
          print("[ProfileSelect] selecting profile \(row.profile.profileIndex)")
 +        Self.lastNotEnteredReason = nil
          let entered = await Self.selectAndEnter(request: row.selectRequest(origin: origin),
@@ -329,24 +329,23 @@ index a3cc1b2..748ac0e 100644
              return false // 4b: the cover hides while not entered → recoverToRoot
          }
          let final = done.final
-@@ -152,17 +174,21 @@ final class ProfilesViewModel: ObservableObject {
-               IdentityValues.same(final.scope.account, accountAtTap),
-               IdentityValues.same(final, ports.currentState()) else {
-             print("[ProfileSelect] not entered: the identity moved on (\(final))")
-+            lastNotEnteredReason = "the account changed during the switch"
-             return false
+@@ -157,6 +179,8 @@ final class ProfilesViewModel: ObservableObject {
+             case .refuse(let reason, let cleanup):
+                 if cleanup == .stopSync { ports.stopSync() }
+                 SessionLog.mountRefused(reason)
++                lastNotEnteredReason = "the profile changed during the switch"
++                NextBreadcrumbs.note("not entered: \(reason)")
+                 return nil
+             }
          }
+@@ -165,9 +189,11 @@ final class ProfilesViewModel: ObservableObject {
          // Full cloud pull and periodic polling for the selected profile (self-guarding: no-ops for
          // guests and signed-out sessions).
          ports.startSync(slot: final.scope.slot)
 +        NextBreadcrumbs.note("sync started")
-         guard IdentityValues.same(final, ports.currentState()) else {
-             print("[ProfileSelect] not entered: a transition completed during the sync start")
-+            lastNotEnteredReason = "another switch finished during the sync start"
-             return false
-         }
+         guard let key = admitted(.afterSync) else { return false }
          identity.isEntered = true
-         enter(final) // 4a: ContentView's closure, synchronous on Main
+         enter(final, key) // 4a: ContentView's closure, synchronous on Main
 +        NextBreadcrumbs.note("entered profile \(final.scope.slot)")
          return true
      }
