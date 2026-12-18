@@ -19,7 +19,7 @@ enum NextKidsProfile {
             .localizedCaseInsensitiveCompare("kids") == .orderedSame
     }
 
-    static func isKids(_ profile: UserProfile) -> Bool {
+    static func isKids(_ profile: NuvioProfile) -> Bool {
         isKids(slot: profile.profileIndex, name: profile.name)
     }
 
@@ -31,7 +31,8 @@ enum NextKidsProfile {
     @MainActor
     static var isActiveProfileKids: Bool {
         let slot = ProfileRepository.shared.activeProfileId
-        guard let profile = ProfileRepository.shared.profilesList.first(where: { $0.profileIndex == slot }) else {
+        guard let state = ProfileRepository.shared.state.value_ as? ProfileState,
+              let profile = state.profiles.first(where: { $0.profileIndex == slot }) else {
             return false
         }
         return isKids(profile)
