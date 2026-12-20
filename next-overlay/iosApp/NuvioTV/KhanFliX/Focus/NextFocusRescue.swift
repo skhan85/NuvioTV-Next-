@@ -48,12 +48,12 @@ final class NextFocusRescue {
     private var timer: Timer?
     private(set) var rescues = 0
     private var strandedTicks = 0
-    /// When the switching cover was last seen up. Input is only put back within
-    /// `rescueWindow` seconds of that: the freeze this guards against happens right after a
-    /// profile switch, and acting at any other time (the player, a screen mid-transition, where
-    /// nothing is focused on purpose) would pull focus around while Saad browses.
-    /// Starts at launch, so the first profile pick (no cover yet) is covered too.
+    /// When the switching cover was last seen up. Outside the profile picker, input is only put
+    /// back within `rescueWindow` seconds of that so browsing or playback is left alone. While
+    /// the profile picker is on screen (`pickerVisible`), focus rescue stays active without a
+    /// timeout (e.g. after Switch Profile or sitting on the picker for >20 s).
     private var coverLastSeen = Date()
+    private var pickerVisible = false
     private static let rescueWindow: TimeInterval = 20
     private var coverWatch: AnyCancellable?
     private nonisolated(unsafe) var lastMainAnswer = Date()
@@ -69,6 +69,11 @@ final class NextFocusRescue {
             if kind != nil { MainActor.assumeIsolated { NextFocusRescue.shared.coverLastSeen = Date() } }
         }
         startHangWatch()
+    }
+
+    func setPickerVisible(_ visible: Bool) {
+        pickerVisible = visible
+        if visible { coverLastSeen = Date() }
     }
 
     /// The hang report saved by the last launch, once (it is cleared as it is read).
@@ -150,7 +155,7 @@ final class NextFocusRescue {
         if IdentityModel.shared.coverVisible { coverLastSeen = now }
         guard UIApplication.shared.applicationState == .active,
               !IdentityModel.shared.coverVisible,
-              now.timeIntervalSince(coverLastSeen) < Self.rescueWindow,
+              (pickerVisible || now.timeIntervalSince(coverLastSeen) < Self.rescueWindow),
               let main = IdentityCoverWindow.mainWindow(), !main.isHidden else { strandedTicks = 0; return }
         let key = IdentityCoverWindow.activeScene()?.keyWindow
         let place = Self.focusPlace(in: main)
