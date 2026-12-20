@@ -90,3 +90,34 @@ index cd6fd14..677c70a 100644
                  self.adoptExtras(from: stale ? nil : state)
                  if stale { self.isLoading = true }
                  self.refreshEmptyState()
+diff --git a/iosApp/NuvioTV/Screens/HomeViewModel.swift b/iosApp/NuvioTV/Screens/HomeViewModel.swift
+index f6d3940..1a37f93 100644
+--- a/iosApp/NuvioTV/Screens/HomeViewModel.swift
++++ b/iosApp/NuvioTV/Screens/HomeViewModel.swift
+@@ -770,7 +770,7 @@ final class HomeViewModel: ObservableObject, SessionOwned, ContinueWatchingMarkR
+                 self.latestPendingState = nil
+                 self.heroCommitCoordinator.reset()
+                 self.heroItems = state.heroItems
+-                self.sections = state.sections
++                self.sections = NextKidsProfile.filterSections(state.sections)
+                 // Codex r2 (P1): this publish IS the commit for a heroless profile, so it is also
+                 // what opens the rows gate. Both `.noHero` shapes open it: hero structurally off
+                 // (`heroGateReason == "heroOff"`, which opened the rows on its first publish
+@@ -806,7 +806,7 @@ final class HomeViewModel: ObservableObject, SessionOwned, ContinueWatchingMarkR
+                 if heroTailChanged {
+                     self.heroItems = [self.heroItems[0]] + state.heroItems.dropFirst()
+                 }
+-                self.sections = state.sections
++                self.sections = NextKidsProfile.filterSections(state.sections)
+                 self.requestRowsRebuild()
+ 
+             case .newHead:
+@@ -852,7 +852,7 @@ final class HomeViewModel: ObservableObject, SessionOwned, ContinueWatchingMarkR
+                     self.heroCommitCoordinator.commit(headKey: headKey, headHash: headHash)
+                     self.didLogFirstHeroCommit = true
+                     self.heroItems = commitState.heroItems
+-                    self.sections = commitState.sections
++                    self.sections = NextKidsProfile.filterSections(commitState.sections)
+                     // The single gated rebuild: hero, sections and rows land in one main-actor
+                     // turn, from the LATEST state, with whatever the watchers held folded in.
+                     self.openRowsGateAndRebuild()

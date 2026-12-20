@@ -1,0 +1,169 @@
+diff --git a/iosApp/NuvioTV/Screens/Settings/DeveloperSettingsPane.swift b/iosApp/NuvioTV/Screens/Settings/DeveloperSettingsPane.swift
+index 2be265c..897de4b 100644
+--- a/iosApp/NuvioTV/Screens/Settings/DeveloperSettingsPane.swift
++++ b/iosApp/NuvioTV/Screens/Settings/DeveloperSettingsPane.swift
+@@ -10,6 +10,9 @@ struct DeveloperSettingsPane: View {
+     /// relaunch note in the subtitle.
+     @AppStorage("debug.homeHeroProbe") private var heroDiagnostics = false
+     @State private var heroProbeLines: [String] = []
++    @ObservedObject private var lanDiagnostics = NextLanDiagnostics.shared
++    @State private var lanDiagnosticsEntries: [NextLanDiagnostics.Entry] = []
++    @State private var lanDiagnosticsExportPath: String?
+ 
+     /// BUG-89/BUG-66 (beta.18-rc2): the exact same shape as the hero probe above, for the pinned
+     /// ROW SETTLE machinery — `PinnedRowSettleProbe`, whose buffer records the regime, one line per
+@@ -293,6 +296,53 @@ struct DeveloperSettingsPane: View {
+     }
+ 
+     var body: some View {
++        SettingsSection(String(localized: "KhanFliX Diagnostics")) {
++            SettingsToggleRow(
++                title: String(localized: "LAN Diagnostics Server"),
++                subtitle: lanDiagnostics.isServing
++                    ? String(localized: "Serving JSON on port 8089")
++                    : String(localized: "Start an on-demand HTTP JSON server on port 8089"),
++                isOn: Binding(
++                    get: { lanDiagnostics.isServing },
++                    set: { enabled in
++                        if enabled {
++                            lanDiagnostics.startServer()
++                        } else {
++                            lanDiagnostics.stopServer()
++                        }
++                        refreshLanDiagnostics()
++                    }
++                ),
++                descriptionID: .devLanDiagnosticsServer
++            )
++
++            SettingsActionRow(
++                title: String(localized: "Export Diagnostics JSON"),
++                subtitle: lanDiagnosticsExportPath ?? String(localized: "Write diagnostics buffer to temporary JSON file"),
++                descriptionID: .devLanDiagnosticsExport
++            ) {
++                exportLanDiagnostics()
++            }
++
++            if lanDiagnosticsEntries.isEmpty {
++                Text("No LAN diagnostics recorded yet.")
++                    .font(Theme.Font.caption)
++                    .foregroundStyle(Theme.Palette.textSecondary)
++                    .frame(maxWidth: .infinity, alignment: .leading)
++            } else {
++                VStack(alignment: .leading, spacing: 2) {
++                    ForEach(Array(lanDiagnosticsEntries.suffix(20).reversed().enumerated()), id: \.offset) { _, entry in
++                        Text("[\(entry.category)] \(entry.timestamp) \(entry.message)")
++                            .font(.system(size: 20, design: .monospaced))
++                            .foregroundStyle(Theme.Palette.textSecondary)
++                            .lineLimit(1)
++                            .truncationMode(.middle)
++                    }
++                }
++                .frame(maxWidth: .infinity, alignment: .leading)
++            }
++        }
++
+         SettingsSection(String(localized: "Diagnostics")) {
+             SettingsToggleRow(
+                 title: String(localized: "Hero Paint Diagnostics"),
+@@ -798,6 +848,7 @@ struct DeveloperSettingsPane: View {
+             }
+         }
+         .onAppear {
++            refreshLanDiagnostics()
+             heroProbeLines = UserDefaults.standard.stringArray(forKey: "debug.homeHeroProbe.lines") ?? []
+             rowSettleProbeLines = UserDefaults.standard.stringArray(forKey: PinnedRowSettleProbe.linesKey) ?? []
+             tabBarStateProbeLines = UserDefaults.standard.stringArray(forKey: TabBarStateProbe.linesKey) ?? []
+@@ -806,4 +857,17 @@ struct DeveloperSettingsPane: View {
+         // recovers if the switch was flipped in a previous session (startup does the same call).
+         .onChange(of: streamDiagnostics) { _, _ in StreamProbe.syncSink() }
+     }
++
++    private func refreshLanDiagnostics() {
++        let data = NextLanDiagnostics.shared.exportJson()
++        lanDiagnosticsEntries = (try? JSONDecoder().decode([NextLanDiagnostics.Entry].self, from: data)) ?? []
++    }
++
++    private func exportLanDiagnostics() {
++        let url = FileManager.default.temporaryDirectory.appendingPathComponent("khanflix-lan-diagnostics.json")
++        let data = NextLanDiagnostics.shared.exportJson()
++        try? data.write(to: url, options: .atomic)
++        lanDiagnosticsExportPath = url.path
++        refreshLanDiagnostics()
++    }
+ }
+diff --git a/iosApp/NuvioTV/Screens/Settings/SettingsDescriptions.swift b/iosApp/NuvioTV/Screens/Settings/SettingsDescriptions.swift
+index 46a12d3..dc017d7 100644
+--- a/iosApp/NuvioTV/Screens/Settings/SettingsDescriptions.swift
++++ b/iosApp/NuvioTV/Screens/Settings/SettingsDescriptions.swift
+@@ -206,6 +206,8 @@ enum SettingsDescriptionID: String, CaseIterable {
+     case sourcesPluginRepo = "sources.pluginRepo"
+     case sourcesPluginScraper = "sources.pluginScraper"
+     case sourcesPluginsRefresh = "sources.pluginsRefresh"
++    case sourcesPreloadDetailSources = "sources.preloadDetailSources"
++    case sourcesStreamWarmup = "sources.streamWarmup"
+ 
+     // MARK: Subtitles & Audio
+     case subtitlesTextColor = "subtitles.textColor"
+@@ -259,6 +261,8 @@ enum SettingsDescriptionID: String, CaseIterable {
+     case devShortRowFloor = "dev.shortRowFloor"
+     case devTabBarScrollLink = "dev.tabBarScrollLink"
+     case devTabBarRestFix = "dev.tabBarRestFix"
++    case devLanDiagnosticsServer = "dev.lanDiagnosticsServer"
++    case devLanDiagnosticsExport = "dev.lanDiagnosticsExport"
+     case devHomeSpeed = "dev.homeSpeed"
+     case devStripFitRows = "dev.stripFitRows"
+ }
+@@ -442,6 +446,8 @@ enum SettingsDescriptions {
+         case .sourcesPluginRepo: return LocalizedStringResource("Removes this plugin repository and its providers from this Apple TV.")
+         case .sourcesPluginScraper: return LocalizedStringResource("Turns this plugin provider on or off. Only enabled providers are used when streams load.")
+         case .sourcesPluginsRefresh: return LocalizedStringResource("Downloads the provider code again from every installed repository.")
++        case .sourcesPreloadDetailSources: return LocalizedStringResource("Prefetches streams and add-on subtitles in the background once a title page settles or on Home's top Continue Watching item.")
++        case .sourcesStreamWarmup: return LocalizedStringResource("Resolves debrid/CDN redirects and pre-reads the header and tail of the focused stream row.")
+ 
+         // Subtitles & Audio
+         case .subtitlesTextColor: return LocalizedStringResource("Sets the color of subtitle text. Default: White.")
+@@ -503,6 +509,8 @@ enum SettingsDescriptions {
+         case .devStripFitRows: return LocalizedStringResource("An A/B switch for rows with shorter cards (wide posters, Continue Watching, collections) on the new Home and inside collections. On, each row is only as tall as its cards, so the next heading sits right under it, and a wide poster's row grows only while its trailer plays. Off, every row keeps the height of a poster row. Default: On. Relaunch after changing it.")
+         case .devHomeSpeed: return LocalizedStringResource("An A/B switch for the new Home's speed. Faster and Fastest shorten the glide between rows and the pause before the title, synopsis and art change. Standard is the shipped timing. Relaunch after changing it.")
+         case .devTabBarRestFix: return LocalizedStringResource("An A/B switch for a tab bar that stays half shown on Home. Relink reconnects the tab bar to Home's rows once they first come to rest. Snap to Top moves the first row fully back to the top when it rests a few points low. Relaunch after changing it.")
++        case .devLanDiagnosticsServer: return LocalizedStringResource("Starts an HTTP JSON server on port 8089 so you can inspect recent KhanFliX prefetch, watchdog, and handoff events from another device on the LAN.")
++        case .devLanDiagnosticsExport: return LocalizedStringResource("Exports the current LAN diagnostics buffer as JSON to a temporary file and refreshes the event list.")
+         }
+     }
+ 
+diff --git a/iosApp/NuvioTV/Screens/Settings/SourcesSettingsPane.swift b/iosApp/NuvioTV/Screens/Settings/SourcesSettingsPane.swift
+index d345f20..a50cd43 100644
+--- a/iosApp/NuvioTV/Screens/Settings/SourcesSettingsPane.swift
++++ b/iosApp/NuvioTV/Screens/Settings/SourcesSettingsPane.swift
+@@ -13,6 +13,8 @@ struct SourcesSettingsPane: View {
+     /// B6: device-local Search layout. Read through `SearchRowsMode.resolve` so a stale or
+     /// unknown stored value shows the default.
+     @AppStorage(SearchRowsMode.defaultsKey) private var searchRowsModeRaw = SearchRowsMode.defaultValue.rawValue
++    @AppStorage(NextDetailPrefetch.enabledKey) private var preloadDetailSources = true
++    @AppStorage(NextStreamWarmup.enabledKey) private var streamWarmup = true
+     /// BUG-213 focus hand-off for the TMDB and MDBList key rows. Save swaps the key field and Save
+     /// rows for the Remove row, and Remove swaps them back, so the focused control leaves the
+     /// hierarchy both ways. The pressed row arms its replacement ("tmdb:remove" / "tmdb:field",
+@@ -47,6 +49,21 @@ struct SourcesSettingsPane: View {
+                 librarySection
+             }
+ 
++            SettingsSection(String(localized: "KhanFliX")) {
++                SettingsToggleRow(
++                    title: String(localized: "Preload Detail Sources"),
++                    subtitle: String(localized: "Fetch streams and add-on subtitles in the background when a title settles"),
++                    isOn: $preloadDetailSources,
++                    descriptionID: .sourcesPreloadDetailSources
++                )
++                SettingsToggleRow(
++                    title: String(localized: "Warm Up Stream Links"),
++                    subtitle: String(localized: "Resolve redirects and pre-read headers for the focused stream row"),
++                    isOn: $streamWarmup,
++                    descriptionID: .sourcesStreamWarmup
++                )
++            }
++
+             // Orivio batch, item 1: Detail's Play button honours this (a plain press starts a
+             // source by itself; hold Play opens the list instead). beta.19-rc1 verdict (A,
+             // BUG-136): "best" is now a real ranking among the sources that arrived (resolution,

@@ -1,0 +1,172 @@
+diff --git a/iosApp/NuvioTV/ContentView.swift b/iosApp/NuvioTV/ContentView.swift
+index d0b1d8d..f2ab42e 100644
+--- a/iosApp/NuvioTV/ContentView.swift
++++ b/iosApp/NuvioTV/ContentView.swift
+@@ -120,6 +120,7 @@ struct ContentView: View {
+     @State private var debugDeepLinkConsumed = false
+     #endif
+     @Environment(\.scenePhase) private var scenePhase
++    @ObservedObject private var kuiperHandoff = NextKuiperHandoff.shared
+ 
+     /// FEAT-65 (Steven, beta.19-rc3 follow-up 2026-10-08): skip the "Who's watching?" picker and
+     /// enter the profile used last, when Settings › Account & Profiles › Open Last Profile at
+@@ -462,6 +463,7 @@ struct ContentView: View {
+             case .active:
+                 identity.returnedToForeground() // rule B: a Recovery retry on every return
+                 guard auth.gate == .main, entered else { return }
++                pollKuiperHandoffIfNeeded()
+                 // No force: the 2-minute activity-pull freshness gate inside SyncManager decides.
+                 SyncManager.shared.requestForegroundPull(
+                     profileId: ProfileRepository.shared.activeProfileId,
+@@ -481,6 +483,44 @@ struct ContentView: View {
+                 break
+             }
+         }
++        .onChange(of: entered) { _, isEntered in
++            if isEntered { pollKuiperHandoffIfNeeded() }
++        }
++        .onChange(of: kuiperHandoff.pending) { _, item in
++            guard let item, auth.gate == .main, entered else { return }
++            if item.type == "series", item.season == nil || item.episode == nil {
++                deepLink = .title(preview: MetaPreview(
++                    id: item.tmdbId,
++                    type: item.type,
++                    name: item.title ?? "",
++                    poster: nil,
++                    banner: nil,
++                    logo: nil,
++                    posterShape: PosterShape.poster,
++                    description: nil,
++                    releaseInfo: nil,
++                    rawReleaseDate: nil,
++                    popularity: nil,
++                    voteCount: nil,
++                    imdbRating: nil,
++                    genres: [],
++                    rawPosterUrl: nil,
++                    landscapePoster: nil,
++                    rawLandscapePosterUrl: nil,
++                    customPosterApplied: false
++                ))
++            } else {
++                deepLink = .resume(
++                    type: item.type,
++                    videoId: item.tmdbId,
++                    title: item.title ?? "",
++                    parentMetaId: item.tmdbId,
++                    season: item.season,
++                    episode: item.episode
++                )
++            }
++            NextKuiperHandoff.shared.dismiss()
++        }
+         #if DEBUG
+         // `debug.mpvSmokeURL`: present the real player over the root for sim validation of the
+         // libmpv path (see MPVSmokeTest.swift).
+@@ -490,6 +530,15 @@ struct ContentView: View {
+         #endif
+     }
+ 
++    private func pollKuiperHandoffIfNeeded() {
++        guard auth.gate == .main, entered else { return }
++        let raw = UserDefaults.standard.string(forKey: "kuiper_base_url") ?? "https://kuiper.khanofmilton.ca"
++        guard let url = URL(string: raw) else { return }
++        Task {
++            await NextKuiperHandoff.shared.poll(baseUrl: url)
++        }
++    }
++
+     /// Shared by `.onOpenURL` (a real Top Shelf launch) and, in DEBUG builds, the
+     /// `-debug.openDeepLink` test hook above — one code path so a UI test exercises exactly what a
+     /// device deep link does, not a parallel imitation of it.
+diff --git a/iosApp/NuvioTV/Screens/MPVPlayerView.swift b/iosApp/NuvioTV/Screens/MPVPlayerView.swift
+index 74c6b6a..9f06d88 100644
+--- a/iosApp/NuvioTV/Screens/MPVPlayerView.swift
++++ b/iosApp/NuvioTV/Screens/MPVPlayerView.swift
+@@ -4979,7 +4979,19 @@ struct MPVPlayerScreen: View {
+             // Transient prompts, bottom-trailing — same chip family as the native screen's
+             // contextual actions (PlayerChipStyle). libmpv owns the remote, so these are drawn
+             // non-focusable and fire on D-pad Down (see `pressesBegan`); up-next wins over a skip.
+-            if let caption = upNext.phase.chipCaption(nextTitle: upNext.nextEpisodeTitle) {
++            if case .counting(let seconds) = upNext.phase {
++                NextUpNextOverlay(
++                    episodeTitle: upNext.nextEpisodeTitle,
++                    subtitle: upNext.sourceName ?? String(localized: "Up Next"),
++                    countdownSeconds: seconds,
++                    onPlayNext: { _ = upNext.playNow() },
++                    onDismiss: { _ = upNext.dismissIfVisible() }
++                )
++                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
++                .padding(.bottom, chipBottomInset)
++                .padding(.trailing, chipTrailingInset)
++                .transition(.opacity)
++            } else if let caption = upNext.phase.chipCaption(nextTitle: upNext.nextEpisodeTitle) {
+                 VStack(alignment: .trailing, spacing: Theme.Spacing.sm) {
+                     PlayerChipCaption(text: caption.text, symbol: caption.symbol, showsProgress: caption.progress)
+                     if let action = upNextChipAction {
+diff --git a/iosApp/NuvioTV/Screens/NativePlayerScreen.swift b/iosApp/NuvioTV/Screens/NativePlayerScreen.swift
+index d9bfa31..63f7017 100644
+--- a/iosApp/NuvioTV/Screens/NativePlayerScreen.swift
++++ b/iosApp/NuvioTV/Screens/NativePlayerScreen.swift
+@@ -221,7 +221,19 @@ struct NativePlayerScreen: View {
+                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+             #endif
+ 
+-            if let caption = upNext.phase.chipCaption(nextTitle: upNext.nextEpisodeTitle) {
++            if case .counting(let seconds) = upNext.phase {
++                NextUpNextOverlay(
++                    episodeTitle: upNext.nextEpisodeTitle,
++                    subtitle: upNext.sourceName ?? String(localized: "Up Next"),
++                    countdownSeconds: seconds,
++                    onPlayNext: { _ = upNext.playNow() },
++                    onDismiss: { _ = upNext.dismissIfVisible() }
++                )
++                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
++                .padding(.trailing, PlayerChipStyle.edgePadding)
++                .padding(.bottom, PlayerChipStyle.edgePadding + Self.contextualActionClearance)
++                .transition(.opacity)
++            } else if let caption = upNext.phase.chipCaption(nextTitle: upNext.nextEpisodeTitle) {
+                 PlayerChipCaption(text: caption.text, symbol: caption.symbol, showsProgress: caption.progress)
+                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                     .padding(.trailing, PlayerChipStyle.edgePadding)
+diff --git a/iosApp/NuvioTV/Screens/PlayerScreen.swift b/iosApp/NuvioTV/Screens/PlayerScreen.swift
+index 7611916..908c3e3 100644
+--- a/iosApp/NuvioTV/Screens/PlayerScreen.swift
++++ b/iosApp/NuvioTV/Screens/PlayerScreen.swift
+@@ -210,7 +210,11 @@ struct PlayerScreen: View {
+         // cancel for the same reason (the deciding view disappearing is not the player leaving);
+         // the clock's timer goes with the `@StateObject` when the player closes, and the host
+         // drops a callback for a context it no longer presents.
+-        .onAppear { armStartupLimit() }
++        .onAppear {
++            armStartupLimit()
++            armPlaybackWatchdog()
++        }
++        .onDisappear { NextPlaybackWatchdog.shared.cancel() }
+         // Hosts that swap the context without rebuilding this view keep mpv pinned (`forcedMPV`),
+         // but the native engine never played the new context: its carried-over state is reset.
+         .onChange(of: context.id) { _, _ in
+@@ -221,6 +225,7 @@ struct PlayerScreen: View {
+             localRetryStart = nil
+             returnEpoch.reset()
+             armStartupLimit()
++            armPlaybackWatchdog()
+         }
+         // spec-mpv-return §3.7 (M6): a background before the start cancels the start-up limit for the
+         // context, on every engine; the engine's own watchdog stays the only start budget.
+@@ -322,8 +327,15 @@ struct PlayerScreen: View {
+         startupClock.arm(contextID: context.id, limitSeconds: startupLimitSec, onReached: onStartupLimitReached)
+     }
+ 
++    private func armPlaybackWatchdog() {
++        NextPlaybackWatchdog.shared.beginAttempt(streamUrl: context.url.absoluteString) {
++            onStartupLimitReached?()
++        }
++    }
++
+     /// W4: the first frame showed on some engine: the limit stands down and the host hears it once.
+     private func noteStarted() {
++        NextPlaybackWatchdog.shared.markPlaying()
+         guard startupClock.noteStarted() else { return }
+         onPlaybackStarted?()
+     }
