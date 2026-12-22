@@ -46,11 +46,13 @@ final class NextKuiperHandoff: ObservableObject {
     private init() {}
 
     func poll(baseUrl: URL, device: String = "appletv-next") async {
+        guard pending == nil else { return }
         var comp = URLComponents(url: baseUrl.appendingPathComponent("api/handoff"), resolvingAgainstBaseURL: false)
         comp?.queryItems = [URLQueryItem(name: "device", value: device)]
         guard let url = comp?.url else { return }
         do {
-            let (data, _) = try await URLSession.shared.data(from: url)
+            let (data, resp) = try await URLSession.shared.data(from: url)
+            guard (resp as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? false else { return }
             let decoded = try JSONDecoder().decode(HandoffResponse.self, from: data)
             if let item = decoded.item {
                 pending = item
@@ -86,7 +88,8 @@ final class NextKuiperHandoff: ObservableObject {
         ]
         guard let url = comp?.url else { return nil }
         do {
-            let (data, _) = try await URLSession.shared.data(from: url)
+            let (data, resp) = try await URLSession.shared.data(from: url)
+            guard (resp as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? false else { return nil }
             return try JSONDecoder().decode(ContinuityNextResponse.self, from: data).nextEpisode
         } catch {
             return nil

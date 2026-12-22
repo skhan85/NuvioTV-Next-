@@ -18,11 +18,12 @@ final class NextLanDiagnostics: ObservableObject {
     private var entries: [Entry] = []
     private let maxEntries = 200
     private var listener: NWListener?
+    private static let isoFormatter = ISO8601DateFormatter()
 
     private init() {}
 
     func log(_ category: String, _ message: String) {
-        let ts = ISO8601DateFormatter().string(from: Date())
+        let ts = Self.isoFormatter.string(from: Date())
         entries.append(Entry(timestamp: ts, category: category, message: message))
         if entries.count > maxEntries {
             entries.removeFirst(entries.count - maxEntries)
@@ -44,6 +45,20 @@ final class NextLanDiagnostics: ObservableObject {
                 var payload = Data(header.utf8)
                 payload.append(body)
                 conn.send(content: payload, completion: .contentProcessed { _ in conn.cancel() })
+            }
+        }
+        l.stateUpdateHandler = { [weak self, weak l] state in
+            Task { @MainActor in
+                guard let self, self.listener === l else { return }
+                switch state {
+                case .ready:
+                    self.isServing = true
+                case .failed, .cancelled:
+                    self.listener = nil
+                    self.isServing = false
+                default:
+                    break
+                }
             }
         }
         l.start(queue: .main)
