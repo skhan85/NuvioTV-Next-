@@ -1,0 +1,15 @@
+diff --git a/iosApp/NuvioTV/Screens/Home/StageCopy.swift b/iosApp/NuvioTV/Screens/Home/StageCopy.swift
+index 83a3c73..b6ab9c3 100644
+--- a/iosApp/NuvioTV/Screens/Home/StageCopy.swift
++++ b/iosApp/NuvioTV/Screens/Home/StageCopy.swift
+@@ -86,6 +86,10 @@ extension StageCopy {
+         }
+         if let left = remainingLabel(positionMs: progress.lastPositionMs, durationMs: progress.durationMs) {
+             parts.append(left)
++            // KhanFliX: and when it would finish if resumed now (KhanFliXEndTime).
++            if let ends = KhanFliXEndTime.label(positionMs: progress.lastPositionMs, durationMs: progress.durationMs) {
++                parts.append(ends)
++            }
+         }
+         return parts.joined(separator: " \u{00B7} ")
+     }

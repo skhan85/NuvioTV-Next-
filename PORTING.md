@@ -26,6 +26,7 @@ grouped by the files it edits. This page tracks where each tweak stands.
 | Hide titles that aren't out yet (Settings › Home Screen › Hide Unreleased Titles; cinema-only films still to come) | `source-hide-unreleased-switch.patch` |
 | Kids: `KIDS` tag on the picker + kids filters on Search and More Like This | `source-z-khanflix-kids.patch` |
 | Infuse hand-back judged against IntroDB's end credits (reaching them marks the title watched) | `source-khanflix-credits.patch` + `next-overlay/.../khanflix/credits/` |
+| Continue Watching line adds when the title would finish ("45m left · ends 10:42") | `source-khanflix-cw-endtime.patch` + `next-overlay/iosApp/NuvioTV/KhanFliX/Home/` |
 | KhanFliX icon, told apart by a magenta background and a NEXT tag | `branding/` |
 
 ## Still to port, in order
