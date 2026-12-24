@@ -1,0 +1,233 @@
+import Combine
+import Foundation
+import SharedCore
+import SwiftUI
+
+/// KhanFliX NeXt: three Home extras, all applied in one place (`compose`, called from
+/// `HomeViewModel.rebuildRows`):
+///
+/// 1. Two Top 10 rows lead the catalog rows: today's TMDB trending films and shows, or on a Kids
+///    profile the most popular family films rated G/PG and the most popular kids' shows.
+///    Settings → switch "khanflix_top10_rows" (on by default) turns them off.
+/// 2. A Kids profile only sees catalog titles whose US rating is G, PG, TV-Y, TV-Y7, TV-G or
+///    TV-PG (or that are unrated). Ratings are looked up on TMDB once per title and kept, so only
+///    the first visit waits for them; a title stays hidden until its rating is known.
+/// 3. Poster tags: "TOP 10" on any card of a Top 10 title, "COMING SOON" on a Home title whose
+///    release date is still ahead (`KhanFliXCardTagView`, drawn with the In Library bookmark).
+@MainActor
+final class KhanFliXHomeExtras: ObservableObject {
+    static let shared = KhanFliXHomeExtras()
+
+    nonisolated static let topRowsSwitchKey = "khanflix_top10_rows"
+    private static let ratingsKey = "khanflix.next.usRatings.v1"
+    private static let refreshInterval: TimeInterval = 6 * 60 * 60
+    private static let lookupConcurrency = 6
+
+    /// Bumped whenever the Top 10 rows or the known ratings change; Home rebuilds its rows on it.
+    @Published private(set) var revision = 0
+    /// Ids that get a card tag. Published so posters redraw when they change.
+    @Published private(set) var topIds: Set<String> = []
+    @Published private(set) var comingSoonIds: Set<String> = []
+
+    private var topSections: [HomeCatalogSection] = []
+    private var topLoadedForKids: Bool?
+    private var topLoadedAt: Date?
+    private var topLoading = false
+
+    /// "type:id" → US rating ("" = unrated). Persisted.
+    private var ratings: [String: String]
+    /// Lookups that failed this session: shown (the genre filter still applies), retried next launch.
+    private var failedRatings = Set<String>()
+    private var queued = Set<String>()
+    private var queue: [(type: String, id: String)] = []
+    private var inFlight = 0
+    private var landedSinceRevision = 0
+    private var saveScheduled = false
+
+    private init() {
+        ratings = (UserDefaults.standard.dictionary(forKey: Self.ratingsKey) as? [String: String]) ?? [:]
+    }
+
+    static var topRowsEnabled: Bool {
+        UserDefaults.standard.object(forKey: topRowsSwitchKey) as? Bool ?? true
+    }
+
+    // MARK: Home rows
+
+    /// The Settings switch moved: rebuild Home so the rows come or go now.
+    func topRowsSwitchChanged() {
+        revision &+= 1
+    }
+
+    func compose(_ built: [HomeRow]) -> [HomeRow] {
+        let kids = NextKidsProfile.isActiveProfileKids
+        refreshTopRowsIfNeeded(kids: kids)
+        noteComingSoon(built)
+
+        var rows: [HomeRow] = Self.topRowsEnabled && topLoadedForKids == kids
+            ? topSections.map { HomeRow.catalog($0) }
+            : []
+        guard kids else { return rows + built }
+
+        var unknown: [MetaPreview] = []
+        for row in built {
+            switch row {
+            case .catalog(let section):
+                let kept = section.items.filter { item in
+                    let key = Self.ratingKey(item)
+                    if let rating = ratings[key] { return KhanFliXTopRows.shared.isKidSafe(rating: rating) }
+                    if failedRatings.contains(key) { return true }
+                    unknown.append(item)
+                    return false
+                }
+                if !kept.isEmpty {
+                    rows.append(.catalog(HomeCatalogSection(
+                        key: section.key,
+                        title: section.title,
+                        subtitle: section.subtitle,
+                        addonName: section.addonName,
+                        target: section.target,
+                        items: kept,
+                        availableItemCount: Int32(kept.count),
+                        hasMore: section.hasMore
+                    )))
+                }
+            case .collection:
+                rows.append(row)
+            }
+        }
+        lookUp(unknown)
+        return rows
+    }
+
+    private func refreshTopRowsIfNeeded(kids: Bool) {
+        guard Self.topRowsEnabled, !topLoading else { return }
+        if topLoadedForKids == kids, let at = topLoadedAt, Date().timeIntervalSince(at) < Self.refreshInterval { return }
+        topLoading = true
+        Task { @MainActor [weak self] in
+            let result = try? await KhanFliXTopRows.shared.loadChecked(kids: kids)
+            guard let self else { return }
+            self.topLoading = false
+            guard let result, !result.sections.isEmpty else {
+                // Try again on the next rebuild after a short pause, not on every one.
+                self.topLoadedAt = Date().addingTimeInterval(-Self.refreshInterval + 120)
+                return
+            }
+            self.topSections = result.sections
+            self.topLoadedForKids = kids
+            self.topLoadedAt = Date()
+            let ids = Set(result.ids)
+            if ids != self.topIds { self.topIds = ids }
+            self.revision &+= 1
+        }
+    }
+
+    private func noteComingSoon(_ built: [HomeRow]) {
+        let today = Self.todayString()
+        var ids = comingSoonIds
+        for row in built {
+            guard case .catalog(let section) = row else { continue }
+            for item in section.items {
+                guard let raw = item.rawReleaseDate, raw.count >= 10 else { continue }
+                if String(raw.prefix(10)) > today { ids.insert(item.id) } else { ids.remove(item.id) }
+            }
+        }
+        if ids != comingSoonIds {
+            // Published from the next main-queue turn, never inside a view update.
+            DispatchQueue.main.async { [weak self] in self?.comingSoonIds = ids }
+        }
+    }
+
+    private static func todayString() -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: Date())
+    }
+
+    // MARK: Ratings
+
+    private static func ratingKey(_ item: MetaPreview) -> String { "\(item.type):\(item.id)" }
+
+    private func lookUp(_ items: [MetaPreview]) {
+        for item in items {
+            let key = Self.ratingKey(item)
+            guard !queued.contains(key) else { continue }
+            queued.insert(key)
+            queue.append((item.type, item.id))
+        }
+        pump()
+    }
+
+    private func pump() {
+        while inFlight < Self.lookupConcurrency, !queue.isEmpty {
+            let next = queue.removeFirst()
+            inFlight += 1
+            Task { @MainActor [weak self] in
+                let rating = try? await KhanFliXTopRows.shared.usRatingChecked(type: next.type, id: next.id)
+                self?.landed(type: next.type, id: next.id, rating: rating)
+            }
+        }
+    }
+
+    private func landed(type: String, id: String, rating: String?) {
+        inFlight -= 1
+        let key = "\(type):\(id)"
+        queued.remove(key)
+        if let rating {
+            ratings[key] = rating
+            scheduleSave()
+        } else {
+            failedRatings.insert(key)
+        }
+        landedSinceRevision += 1
+        // Rebuild Home in batches, and once more when the queue drains.
+        if landedSinceRevision >= 24 || (queue.isEmpty && inFlight == 0) {
+            landedSinceRevision = 0
+            revision &+= 1
+        }
+        pump()
+    }
+
+    private func scheduleSave() {
+        guard !saveScheduled else { return }
+        saveScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self else { return }
+            self.saveScheduled = false
+            UserDefaults.standard.set(self.ratings, forKey: Self.ratingsKey)
+        }
+    }
+}
+
+/// KhanFliX NeXt: "TOP 10" / "COMING SOON" tag in a poster's bottom-leading corner. Decoration
+/// only: never focusable, never hit-tested, hidden from VoiceOver.
+struct KhanFliXCardTagView: View {
+    let itemId: String
+    @ObservedObject private var extras = KhanFliXHomeExtras.shared
+
+    var body: some View {
+        if let label = tag {
+            Text(label)
+                .font(.system(size: 17, weight: .heavy))
+                .foregroundStyle(Color.white)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(label == "TOP 10" ? Color(red: 0.86, green: 0.08, blue: 0.10) : Color.black.opacity(0.75))
+                )
+                .padding(Theme.Spacing.sm)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var tag: String? {
+        if extras.topIds.contains(itemId) { return "TOP 10" }
+        if extras.comingSoonIds.contains(itemId) { return "COMING SOON" }
+        return nil
+    }
+}

@@ -28,12 +28,15 @@ grouped by the files it edits. This page tracks where each tweak stands.
 | Infuse hand-back judged against IntroDB's end credits (reaching them marks the title watched) | `source-khanflix-credits.patch` + `next-overlay/.../khanflix/credits/` |
 | Continue Watching line adds when the title would finish ("45m left · ends 10:42") | `source-khanflix-cw-endtime.patch` + `next-overlay/iosApp/NuvioTV/KhanFliX/Home/` |
 | Up Next after Infuse: an episode watched to the end (IntroDB credits, else 85% / last 5 min) offers the next aired one with a 10 s countdown, its sources searched during it (Play Now / Dismiss; off switch `khanflix_infuse_up_next`) | `source-z-khanflix-upnext.patch` + `next-overlay/.../KhanFliXInfuseUpNext.swift`, `KhanFliXInfuseReturn.kt` |
+| Top 10 rows at the head of Home: today's TMDB trending films and shows, or on a Kids profile the most popular G/PG family films and kids' shows (Settings › Home Screen › Top 10 Rows) | `source-z-khanflix-top10.patch` + `next-overlay/.../KhanFliXHomeExtras.swift`, `KhanFliXTopRows.kt` |
+| Kids rating limit: a Kids profile's Home rows keep only titles rated G, PG, TV-Y, TV-Y7, TV-G or TV-PG in the US (or unrated); each rating is looked up on TMDB once and kept | same |
+| Card tags: TOP 10 and COMING SOON | same |
 | KhanFliX icon, told apart by a magenta background and a NEXT tag | `branding/` |
 
 ## Still to port, in order
 
-1. Kids: rating limit & kid-friendly Top 10 (picker `KIDS` badge + Search/More Like This filters are ported).
-2. Home rows: Top 10 and Trending (TMDB, built-in key), card tags (TOP 10, New Episode, Coming Soon), Coming Soon with Remind Me, cinema-only films counted as unreleased, language tags on non-English titles.
+1. Kids: the rating limit on Search and More Like This (Home has it).
+2. Home rows: the New Episode card tag, Coming Soon with Remind Me, language tags on non-English titles.
 3. Like / Not for me, the "Because you liked" row, Play Something.
 4. Netflix Style for Home and the details page, Rate button, Top 10 badge, studio logos.
 5. Sources: Hindi and Multi-audio tags, sources in the profile's audio language first, an episode's links fetched again after 30 minutes; faster search.

@@ -1,0 +1,89 @@
+diff --git a/iosApp/NuvioTV/DesignSystem/PosterCard.swift b/iosApp/NuvioTV/DesignSystem/PosterCard.swift
+index ac18919..239e45f 100644
+--- a/iosApp/NuvioTV/DesignSystem/PosterCard.swift
++++ b/iosApp/NuvioTV/DesignSystem/PosterCard.swift
+@@ -1222,6 +1222,13 @@ struct PosterCard: View {
+                             .padding(inset)
+                     }
+                 }
++                // KhanFliX: TOP 10 / COMING SOON tag (KhanFliXHomeExtras).
++                .overlay {
++                    if let libraryItemId {
++                        KhanFliXCardTagView(itemId: libraryItemId)
++                            .padding(inset)
++                    }
++                }
+                 // FEAT-14 (final): the ring is drawn on the artwork, inside its own clip bounds —
+                 // same inside-strokeBorder treatment as the trailer surface's ring in
+                 // `InlineTrailerCard`. See the file-level comment above for why this replaced the
+diff --git a/iosApp/NuvioTV/Screens/HomeViewModel.swift b/iosApp/NuvioTV/Screens/HomeViewModel.swift
+index 1a37f93..8ce2e56 100644
+--- a/iosApp/NuvioTV/Screens/HomeViewModel.swift
++++ b/iosApp/NuvioTV/Screens/HomeViewModel.swift
+@@ -168,6 +168,8 @@ final class HomeViewModel: ObservableObject, SessionOwned, ContinueWatchingMarkR
+     @Published private(set) var rows: [HomeRow] = [] {
+         didSet { rowsByKey = Self.indexRows(rows) }
+     }
++    /// KhanFliX: rebuilds the rows when the Top 10 rows or Kids ratings land (KhanFliXHomeExtras).
++    private var khanflixExtrasSink: AnyCancellable?
+     /// Perf review 2026-10-17 (#10): `rows` keyed the way the Stage strip names them —
+     /// `section.key` for a catalog, the bare `collection.id` for a collection (NOT `HomeRow.id`,
+     /// which prefixes collections). The first row with a key wins, as the strip's linear
+@@ -655,6 +657,13 @@ final class HomeViewModel: ObservableObject, SessionOwned, ContinueWatchingMarkR
+         // watcher mirrors that on the Swift side via `heroCommitCoordinator` — heroItems/sections
+         // are assigned, and rows rebuilt, only in the cases the coordinator decides are safe, so
+         // the hero and the rows under it always paint together, exactly once, per head.
++        // KhanFliX: Top 10 rows and Kids ratings arrive after the first paint; rebuild for them.
++        khanflixExtrasSink = KhanFliXHomeExtras.shared.$revision
++            .dropFirst()
++            .receive(on: DispatchQueue.main)
++            .sink { [weak self] _ in
++                self?.requestRowsRebuild()
++            }
+         homeWatcher = FlowWatcherKt.watch(HomeRepository.shared.uiState) { [weak self] emitted in
+             guard let self, self.pipelineGeneration == gen, let state = emitted as? HomeUiState else { return }
+             // Assigned only on change: `@Published` fires on equal writes too, and every Home
+@@ -1619,6 +1628,8 @@ final class HomeViewModel: ObservableObject, SessionOwned, ContinueWatchingMarkR
+             built.append(.collection(collection))
+         }
+ 
++        // KhanFliX: Top 10 rows first, and the Kids rating limit (KhanFliXHomeExtras).
++        built = KhanFliXHomeExtras.shared.compose(built)
+         #if DEBUG
+         if HomeRowsDebugKnobs.noCatalogRows { built.removeAll() }
+         #endif
+diff --git a/iosApp/NuvioTV/Screens/Settings/HomeScreenSettingsPane.swift b/iosApp/NuvioTV/Screens/Settings/HomeScreenSettingsPane.swift
+index cff575f..aa1e970 100644
+--- a/iosApp/NuvioTV/Screens/Settings/HomeScreenSettingsPane.swift
++++ b/iosApp/NuvioTV/Screens/Settings/HomeScreenSettingsPane.swift
+@@ -33,6 +33,8 @@ struct HomeScreenSettingsPane: View {
+     /// through `HomeLayout`, so the flip applies as soon as the picker writes it. An unset or
+     /// unknown value reads as the default (Stage).
+     @AppStorage(HomeLayout.defaultsKey) private var homeLayoutRaw = HomeLayout.defaultValue.rawValue
++    /// KhanFliX: the Top 10 rows switch (KhanFliXHomeExtras).
++    @AppStorage(KhanFliXHomeExtras.topRowsSwitchKey) private var khanflixTopRows = true
+     /// FEAT-71 (Steven, rc4 verdict 2026-10-16): the Stage folder page's Rows / Grid choice, moved out
+     /// of the folder page's Edit band into Settings (`FolderLayoutDefault`, device-local). Stored as
+     /// the enum itself (`String` raw value), so the picker binds to it directly; an unset or unknown
+@@ -316,6 +318,21 @@ struct HomeScreenSettingsPane: View {
+                     descriptionID: .homeHideUnreleased
+                 )
+ 
++                // KhanFliX: Top 10 rows at the head of Home.
++                SettingsToggleRow(
++                    title: String(localized: "Top 10 Rows"),
++                    subtitle: khanflixTopRows
++                        ? String(localized: "today\u{2019}s top films and shows lead Home")
++                        : String(localized: "Home starts with your own rows"),
++                    isOn: Binding(
++                        get: { khanflixTopRows },
++                        set: { newValue in
++                            khanflixTopRows = newValue
++                            KhanFliXHomeExtras.shared.topRowsSwitchChanged()
++                        }
++                    )
++                )
++
+                 // Add-ons hub C, H4 (D3): the catalog list moved to the Add-ons hub; the page is the
+                 // same `CatalogOrderView`, pushed from here.
+                 SettingsLinkRow(
