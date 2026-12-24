@@ -179,7 +179,7 @@ object KhanFliXTopRows {
      * an episode out in the last week, today included, newest first, one card per show. Built from
      * the release calendar's pass; null when there is nothing new.
      */
-    fun newEpisodesSection(state: com.nuvio.app.khanflix.calendar.KhanFliXCalendarUiState): HomeCatalogSection? {
+    fun episodesOutSection(state: com.nuvio.app.khanflix.calendar.KhanFliXCalendarUiState): HomeCatalogSection? {
         val seen = HashSet<String>()
         val items = (state.upcoming.filter { it.daysFromToday == 0 } + state.justAired)
             .filter { it.daysFromToday in -NEW_EPISODES_DAYS..0 }

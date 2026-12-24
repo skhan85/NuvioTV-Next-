@@ -135,7 +135,7 @@ final class KhanFliXHomeExtras: ObservableObject {
             guard let self else { return }
             self.calendarWatcher = FlowWatcherKt.watch(KhanFliXCalendarRepository.shared.uiState) { [weak self] emitted in
                 guard let self, let state = emitted as? KhanFliXCalendarUiState, state.hasLoaded else { return }
-                let section = KhanFliXTopRows.shared.newEpisodesSection(state: state)
+                let section = KhanFliXTopRows.shared.episodesOutSection(state: state)
                 let ids = Set(section?.items.map { $0.id } ?? [])
                 let oldKeys = self.newEpisodesSection?.items.map { $0.id } ?? []
                 let newKeys = section?.items.map { $0.id } ?? []

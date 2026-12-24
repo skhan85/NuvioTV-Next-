@@ -1,5 +1,5 @@
 diff --git a/iosApp/NuvioTV/Screens/Home/StageCopy.swift b/iosApp/NuvioTV/Screens/Home/StageCopy.swift
-index b6ab9c3..44144b5 100644
+index b6ab9c3..3ef9636 100644
 --- a/iosApp/NuvioTV/Screens/Home/StageCopy.swift
 +++ b/iosApp/NuvioTV/Screens/Home/StageCopy.swift
 @@ -75,6 +75,10 @@ extension StageCopy {
@@ -7,14 +7,14 @@ index b6ab9c3..44144b5 100644
      nonisolated static func continueWatchingMeta(_ progress: WatchProgressEntry, item: MetaPreview) -> String {
          var parts: [String] = []
 +        // KhanFliX: a new episode or season leads the line (KhanFliXContinueWatching).
-+        if let drop = KhanFliXContinueWatching.shared.newDrop(entry: progress) {
++        if let drop = KhanFliXContinueWatching.shared.dropFor(entry: progress) {
 +            parts.append(drop.label)
 +        }
          if let season = progress.seasonNumber?.value, let episode = progress.episodeNumber?.value {
              parts.append(episodeCode(season: season, episode: episode))
          }
 diff --git a/iosApp/NuvioTV/Screens/HomeView.swift b/iosApp/NuvioTV/Screens/HomeView.swift
-index 5a98006..ad7b2c7 100644
+index 5a98006..fe07185 100644
 --- a/iosApp/NuvioTV/Screens/HomeView.swift
 +++ b/iosApp/NuvioTV/Screens/HomeView.swift
 @@ -5859,6 +5859,10 @@ struct ContinueWatchingRow: View {
@@ -22,7 +22,7 @@ index 5a98006..ad7b2c7 100644
          // no progress bar to tell it apart from a card that resumes.
          if entry.isContinueWatchingNextUp {
 +            // KhanFliX: a new episode or season says so (KhanFliXContinueWatching).
-+            if let drop = KhanFliXContinueWatching.shared.newDrop(entry: entry) {
++            if let drop = KhanFliXContinueWatching.shared.dropFor(entry: entry) {
 +                return "\(drop.label) \u{00B7} \(code)"
 +            }
              return String(localized: "Up Next \u{00B7} \(code)")

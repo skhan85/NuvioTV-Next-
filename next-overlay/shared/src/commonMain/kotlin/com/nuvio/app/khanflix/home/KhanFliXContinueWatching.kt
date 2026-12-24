@@ -49,7 +49,7 @@ object KhanFliXContinueWatching {
     }
 
     /** The "New Episode" / "New Season" note for an Up Next card, or null. */
-    fun newDrop(entry: WatchProgressEntry): NewDrop? =
+    fun dropFor(entry: WatchProgressEntry): NewDrop? =
         if (entry.isContinueWatchingNextUp) synchronized(lock) { drops[entry.videoId] } else null
 
     fun arrange(entries: List<WatchProgressEntry>, tidy: Boolean, nowEpochMs: Long): List<WatchProgressEntry> {
