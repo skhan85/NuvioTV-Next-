@@ -1,0 +1,52 @@
+diff --git a/iosApp/NuvioTV/ContentView.swift b/iosApp/NuvioTV/ContentView.swift
+index f2ab42e..37febcc 100644
+--- a/iosApp/NuvioTV/ContentView.swift
++++ b/iosApp/NuvioTV/ContentView.swift
+@@ -424,6 +424,17 @@ struct ContentView: View {
+             auth.signOut()
+         }
+         #endif
++        // KhanFliX: Up Next after Infuse; the countdown or Play Now opens the next episode's sources.
++        .modifier(KhanFliXInfuseUpNextModifier(canOpen: auth.gate == .main && entered) { next in
++            deepLink = .resume(
++                type: next.type,
++                videoId: next.videoId,
++                title: next.showTitle,
++                parentMetaId: next.parentMetaId,
++                season: next.season,
++                episode: next.episode
++            )
++        })
+         .fullScreenCover(item: $deepLink) { link in
+             Group {
+                 switch link {
+diff --git a/iosApp/NuvioTV/Screens/ExternalPlaybackReturn.swift b/iosApp/NuvioTV/Screens/ExternalPlaybackReturn.swift
+index 4db75b0..fe55227 100644
+--- a/iosApp/NuvioTV/Screens/ExternalPlaybackReturn.swift
++++ b/iosApp/NuvioTV/Screens/ExternalPlaybackReturn.swift
+@@ -122,6 +122,8 @@ enum ExternalPlaybackReturnRouter {
+                 profileId: ProfileRepository.shared.activeProfileId,
+                 force: false
+             )
++            // KhanFliX: offer the next episode when this one was watched to the end.
++            Task { @MainActor in KhanFliXInfuseUpNext.shared.handleReturned() }
+         }
+         return true
+     }
+diff --git a/shared/src/commonMain/kotlin/com/nuvio/app/features/player/external/ExternalPlaybackProgress.kt b/shared/src/commonMain/kotlin/com/nuvio/app/features/player/external/ExternalPlaybackProgress.kt
+index 01bb1ba..3744d16 100644
+--- a/shared/src/commonMain/kotlin/com/nuvio/app/features/player/external/ExternalPlaybackProgress.kt
++++ b/shared/src/commonMain/kotlin/com/nuvio/app/features/player/external/ExternalPlaybackProgress.kt
+@@ -55,6 +55,12 @@ fun recordExternalPlaybackProgress(session: ExternalPlaybackSession, positionSec
+             }
+         }
+     }
++    // KhanFliX: what was handed back and whether it was finished, for Up Next after Infuse.
++    com.nuvio.app.khanflix.credits.KhanFliXInfuseReturn.note(
++        playback,
++        positionSec,
++        session.durationMs?.takeIf { it > 0L } ?: runCatching { activeProfileProgressDurationMs(playback) }.getOrNull(),
++    )
+     try {
+         writeExternalPlaybackProgress(
+             session = session,

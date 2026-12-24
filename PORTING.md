@@ -27,6 +27,7 @@ grouped by the files it edits. This page tracks where each tweak stands.
 | Kids: `KIDS` tag on the picker + kids filters on Search and More Like This | `source-z-khanflix-kids.patch` |
 | Infuse hand-back judged against IntroDB's end credits (reaching them marks the title watched) | `source-khanflix-credits.patch` + `next-overlay/.../khanflix/credits/` |
 | Continue Watching line adds when the title would finish ("45m left · ends 10:42") | `source-khanflix-cw-endtime.patch` + `next-overlay/iosApp/NuvioTV/KhanFliX/Home/` |
+| Up Next after Infuse: an episode watched to the end (IntroDB credits, else 85% / last 5 min) offers the next aired one with a 10 s countdown, its sources searched during it (Play Now / Dismiss; off switch `khanflix_infuse_up_next`) | `source-z-khanflix-upnext.patch` + `next-overlay/.../KhanFliXInfuseUpNext.swift`, `KhanFliXInfuseReturn.kt` |
 | KhanFliX icon, told apart by a magenta background and a NEXT tag | `branding/` |
 
 ## Still to port, in order
