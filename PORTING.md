@@ -31,12 +31,14 @@ grouped by the files it edits. This page tracks where each tweak stands.
 | Top 10 rows at the head of Home: today's TMDB trending films and shows, or on a Kids profile the most popular G/PG family films and kids' shows (Settings › Home Screen › Top 10 Rows) | `source-z-khanflix-top10.patch` + `next-overlay/.../KhanFliXHomeExtras.swift`, `KhanFliXTopRows.kt` |
 | Kids rating limit: a Kids profile's Home rows keep only titles rated G, PG, TV-Y, TV-Y7, TV-G or TV-PG in the US (or unrated); each rating is looked up on TMDB once and kept | same |
 | Card tags: TOP 10 and COMING SOON | same |
+| Continue Watching tidies itself: shows untouched for 60 days and films stopped in the first 5 minutes (a day on) leave the row; new episodes always stay (Settings › Home Screen › Tidy Continue Watching) | `source-z-khanflix-trim-cw.patch` + `next-overlay/.../KhanFliXContinueWatching.kt` |
+| Up Next cards for a newly aired episode say "New Episode" (or "New Season") and move to the front, newest drop first | same |
 | KhanFliX icon, told apart by a magenta background and a NEXT tag | `branding/` |
 
 ## Still to port, in order
 
 1. Kids: the rating limit on Search and More Like This (Home has it).
-2. Home rows: the New Episode card tag, Coming Soon with Remind Me, language tags on non-English titles.
+2. Home rows: the New Episode tag on catalog posters, Coming Soon with Remind Me, language tags on non-English titles.
 3. Like / Not for me, the "Because you liked" row, Play Something.
 4. Netflix Style for Home and the details page, Rate button, Top 10 badge, studio logos.
 5. Sources: Hindi and Multi-audio tags, sources in the profile's audio language first, an episode's links fetched again after 30 minutes; faster search.
