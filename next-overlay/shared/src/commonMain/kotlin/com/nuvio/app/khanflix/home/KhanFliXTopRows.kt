@@ -171,6 +171,39 @@ object KhanFliXTopRows {
         )
     }
 
+    const val NEW_EPISODES_KEY = "khanflix_new_episodes"
+    private const val NEW_EPISODES_DAYS = 7
+
+    /**
+     * The New Episodes row (after Nuvio One): shows you follow (watch progress and Library) with
+     * an episode out in the last week, today included, newest first, one card per show. Built from
+     * the release calendar's pass; null when there is nothing new.
+     */
+    fun newEpisodesSection(state: com.nuvio.app.khanflix.calendar.KhanFliXCalendarUiState): HomeCatalogSection? {
+        val seen = HashSet<String>()
+        val items = (state.upcoming.filter { it.daysFromToday == 0 } + state.justAired)
+            .filter { it.daysFromToday in -NEW_EPISODES_DAYS..0 }
+            .sortedByDescending { it.daysFromToday }
+            .flatMap { it.items }
+            .filter { seen.add(it.showKey) }
+            .map { it.toMetaPreview() }
+        if (items.isEmpty()) return null
+        return HomeCatalogSection(
+            key = NEW_EPISODES_KEY,
+            title = "New Episodes",
+            subtitle = "",
+            addonName = "KhanFliX",
+            target = CatalogTarget.Addon(
+                manifestUrl = "khanflix://new-episodes",
+                contentType = "series",
+                catalogId = NEW_EPISODES_KEY,
+            ),
+            items = items,
+            availableItemCount = items.size,
+            hasMore = false,
+        )
+    }
+
     /** True when a Kids profile may see a title with this US rating ("" means unrated). */
     fun isKidSafe(rating: String): Boolean {
         val trimmed = rating.trim().uppercase()

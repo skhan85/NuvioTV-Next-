@@ -51,22 +51,39 @@ index 8ce2e56..f6c8078 100644
              continueWatching = next
              publishedMark = continueWatchingMark
 diff --git a/iosApp/NuvioTV/Screens/Settings/HomeScreenSettingsPane.swift b/iosApp/NuvioTV/Screens/Settings/HomeScreenSettingsPane.swift
-index aa1e970..89238d4 100644
+index aa1e970..5b64c7c 100644
 --- a/iosApp/NuvioTV/Screens/Settings/HomeScreenSettingsPane.swift
 +++ b/iosApp/NuvioTV/Screens/Settings/HomeScreenSettingsPane.swift
-@@ -35,6 +35,8 @@ struct HomeScreenSettingsPane: View {
+@@ -35,6 +35,10 @@ struct HomeScreenSettingsPane: View {
      @AppStorage(HomeLayout.defaultsKey) private var homeLayoutRaw = HomeLayout.defaultValue.rawValue
      /// KhanFliX: the Top 10 rows switch (KhanFliXHomeExtras).
      @AppStorage(KhanFliXHomeExtras.topRowsSwitchKey) private var khanflixTopRows = true
++    /// KhanFliX: the New Episodes row switch (KhanFliXHomeExtras).
++    @AppStorage(KhanFliXHomeExtras.newEpisodesSwitchKey) private var khanflixNewEpisodes = true
 +    /// KhanFliX: the Continue Watching tidy switch (KhanFliXContinueWatching).
 +    @AppStorage("khanflix_cw_tidy") private var khanflixTidyContinueWatching = true
      /// FEAT-71 (Steven, rc4 verdict 2026-10-16): the Stage folder page's Rows / Grid choice, moved out
      /// of the folder page's Edit band into Settings (`FolderLayoutDefault`, device-local). Stored as
      /// the enum itself (`String` raw value), so the picker binds to it directly; an unset or unknown
-@@ -333,6 +335,15 @@ struct HomeScreenSettingsPane: View {
+@@ -333,6 +337,30 @@ struct HomeScreenSettingsPane: View {
                      )
                  )
  
++                // KhanFliX: New Episodes row first on Home (KhanFliXHomeExtras).
++                SettingsToggleRow(
++                    title: String(localized: "New Episodes Row"),
++                    subtitle: khanflixNewEpisodes
++                        ? String(localized: "shows you follow with an episode out this week lead Home")
++                        : String(localized: "no New Episodes row"),
++                    isOn: Binding(
++                        get: { khanflixNewEpisodes },
++                        set: { newValue in
++                            khanflixNewEpisodes = newValue
++                            KhanFliXHomeExtras.shared.newEpisodesSwitchChanged()
++                        }
++                    )
++                )
++
 +                // KhanFliX: Continue Watching tidies itself (KhanFliXContinueWatching).
 +                SettingsToggleRow(
 +                    title: String(localized: "Tidy Continue Watching"),
@@ -79,6 +96,27 @@ index aa1e970..89238d4 100644
                  // Add-ons hub C, H4 (D3): the catalog list moved to the Add-ons hub; the page is the
                  // same `CatalogOrderView`, pushed from here.
                  SettingsLinkRow(
+diff --git a/iosApp/NuvioTV/Screens/StreamPickerView.swift b/iosApp/NuvioTV/Screens/StreamPickerView.swift
+index ee2001a..ee2c5bd 100644
+--- a/iosApp/NuvioTV/Screens/StreamPickerView.swift
++++ b/iosApp/NuvioTV/Screens/StreamPickerView.swift
+@@ -1839,6 +1839,8 @@ struct StreamPickerView: View {
+                 // Knob-gated, console-only (the shared `open` rule): the URL embeds debrid tokens.
+                 NSLog("%@", "[ExtPlayerProbe] open player=\(playerId) url=\(url.absoluteString)")
+             }
++            // KhanFliX: say what is about to play before leaving (KhanFliXHandoffCard).
++            let khanflixHold = KhanFliXHandoffCard.shared.show(playerId: playerId, stream: listed)
+             // BUG-174: handed off — the picker leaves (manual picks too); Back from the external
+             // player returns to the page that opened it.
+             closePicker()
+@@ -1850,6 +1852,7 @@ struct StreamPickerView: View {
+             // W5 (G1): a second `Start` check at the end of the 100 ms wait, immediately before
+             // `open`; a refusal opens nothing and cancels only this launch's session.
+             Task { @MainActor in
++                if khanflixHold { try? await Task.sleep(for: .milliseconds(KhanFliXHandoffCard.holdMs)) }
+                 await ExternalLaunch.runLive(url: url, provenance: provenance, sessionId: sessionId, effects: effects)
+             }
+             return
 diff --git a/shared/src/commonMain/kotlin/com/nuvio/app/features/watchprogress/ContinueWatchingNextUp.kt b/shared/src/commonMain/kotlin/com/nuvio/app/features/watchprogress/ContinueWatchingNextUp.kt
 index e29f5ee..fbf3f5d 100644
 --- a/shared/src/commonMain/kotlin/com/nuvio/app/features/watchprogress/ContinueWatchingNextUp.kt

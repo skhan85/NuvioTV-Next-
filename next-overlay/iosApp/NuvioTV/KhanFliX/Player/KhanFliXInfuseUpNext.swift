@@ -154,6 +154,8 @@ struct KhanFliXInfuseUpNextModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .overlay(alignment: .bottomTrailing) { KhanFliXInfuseUpNextHost() }
+            // KhanFliX: what is about to play, shown before the hand-off (KhanFliXHandoffCard).
+            .overlay { KhanFliXHandoffCardHost() }
             .onChange(of: model.playRequest) { _, request in
                 guard let request else { return }
                 model.playRequest = nil

@@ -12,13 +12,17 @@ import SwiftUI
 /// 2. A Kids profile only sees catalog titles whose US rating is G, PG, TV-Y, TV-Y7, TV-G or
 ///    TV-PG (or that are unrated). Ratings are looked up on TMDB once per title and kept, so only
 ///    the first visit waits for them; a title stays hidden until its rating is known.
-/// 3. Poster tags: "TOP 10" on any card of a Top 10 title, "COMING SOON" on a Home title whose
-///    release date is still ahead (`KhanFliXCardTagView`, drawn with the In Library bookmark).
+/// 3. Poster tags: "TOP 10" on any card of a Top 10 title, "NEW EPISODE" on a show with an
+///    episode out in the last week, "COMING SOON" on a Home title whose release date is still
+///    ahead (`KhanFliXCardTagView`, drawn with the In Library bookmark).
+/// 4. A New Episodes row first (after Nuvio One): followed shows with an episode out in the last
+///    week, from the release calendar. Switch "khanflix_new_episodes_row", on by default.
 @MainActor
 final class KhanFliXHomeExtras: ObservableObject {
     static let shared = KhanFliXHomeExtras()
 
     nonisolated static let topRowsSwitchKey = "khanflix_top10_rows"
+    nonisolated static let newEpisodesSwitchKey = "khanflix_new_episodes_row"
     private static let ratingsKey = "khanflix.next.usRatings.v1"
     private static let refreshInterval: TimeInterval = 6 * 60 * 60
     private static let lookupConcurrency = 6
@@ -28,6 +32,12 @@ final class KhanFliXHomeExtras: ObservableObject {
     /// Ids that get a card tag. Published so posters redraw when they change.
     @Published private(set) var topIds: Set<String> = []
     @Published private(set) var comingSoonIds: Set<String> = []
+    /// Shows with an episode out in the last week (the New Episodes row), for the NEW EPISODE tag.
+    @Published private(set) var newEpisodeIds: Set<String> = []
+
+    private var newEpisodesSection: HomeCatalogSection?
+    private var calendarWatcher: FlowWatcher?
+    private var calendarStarted = false
 
     private var topSections: [HomeCatalogSection] = []
     private var topLoadedForKids: Bool?
@@ -52,10 +62,20 @@ final class KhanFliXHomeExtras: ObservableObject {
         UserDefaults.standard.object(forKey: topRowsSwitchKey) as? Bool ?? true
     }
 
+    static var newEpisodesEnabled: Bool {
+        UserDefaults.standard.object(forKey: newEpisodesSwitchKey) as? Bool ?? true
+    }
+
     // MARK: Home rows
 
     /// The Settings switch moved: rebuild Home so the rows come or go now.
     func topRowsSwitchChanged() {
+        revision &+= 1
+    }
+
+    /// The New Episodes switch moved.
+    func newEpisodesSwitchChanged() {
+        if Self.newEpisodesEnabled { startNewEpisodesIfNeeded() }
         revision &+= 1
     }
 
@@ -64,9 +84,15 @@ final class KhanFliXHomeExtras: ObservableObject {
         refreshTopRowsIfNeeded(kids: kids)
         noteComingSoon(built)
 
-        var rows: [HomeRow] = Self.topRowsEnabled && topLoadedForKids == kids
-            ? topSections.map { HomeRow.catalog($0) }
-            : []
+        startNewEpisodesIfNeeded()
+        var rows: [HomeRow] = []
+        // KhanFliX: New Episodes (after Nuvio One) first, then the Top 10 rows.
+        if Self.newEpisodesEnabled, let newEpisodesSection {
+            rows.append(.catalog(newEpisodesSection))
+        }
+        if Self.topRowsEnabled && topLoadedForKids == kids {
+            rows += topSections.map { HomeRow.catalog($0) }
+        }
         guard kids else { return rows + built }
 
         var unknown: [MetaPreview] = []
@@ -98,6 +124,27 @@ final class KhanFliXHomeExtras: ObservableObject {
         }
         lookUp(unknown)
         return rows
+    }
+
+    /// Watches the release calendar (the same pass the Upcoming row's calendar card asks for) and
+    /// turns its last week into the New Episodes row.
+    private func startNewEpisodesIfNeeded() {
+        guard Self.newEpisodesEnabled, !calendarStarted else { return }
+        calendarStarted = true
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.calendarWatcher = FlowWatcherKt.watch(KhanFliXCalendarRepository.shared.uiState) { [weak self] emitted in
+                guard let self, let state = emitted as? KhanFliXCalendarUiState, state.hasLoaded else { return }
+                let section = KhanFliXTopRows.shared.newEpisodesSection(state: state)
+                let ids = Set(section?.items.map { $0.id } ?? [])
+                let oldKeys = self.newEpisodesSection?.items.map { $0.id } ?? []
+                let newKeys = section?.items.map { $0.id } ?? []
+                self.newEpisodesSection = section
+                if ids != self.newEpisodeIds { self.newEpisodeIds = ids }
+                if oldKeys != newKeys { self.revision &+= 1 }
+            }
+            KhanFliXCalendarRepository.shared.load(force: false, delayMs: 4_000)
+        }
     }
 
     private func refreshTopRowsIfNeeded(kids: Bool) {
@@ -227,6 +274,7 @@ struct KhanFliXCardTagView: View {
 
     private var tag: String? {
         if extras.topIds.contains(itemId) { return "TOP 10" }
+        if extras.newEpisodeIds.contains(itemId) { return "NEW EPISODE" }
         if extras.comingSoonIds.contains(itemId) { return "COMING SOON" }
         return nil
     }
