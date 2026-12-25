@@ -69,10 +69,19 @@ struct KhanFliXFolderFace: View {
     let height: CGFloat
 
     var body: some View {
+        // Every layer is pinned to the tile's size: a picture of another shape (a square or tall
+        // backdrop) must be cropped, never allowed to grow the stack and push the name off the tile.
         ZStack(alignment: picture == nil ? .center : .bottomLeading) {
             LinearGradient(colors: KhanFliXStyle.tileGradient, startPoint: .top, endPoint: .bottom)
+                .frame(width: width, height: height)
             if let picture, !picture.isEmpty {
-                CachedAsyncImage(string: picture, decodeSize: .points(width: width, height: height))
+                Color.clear
+                    .frame(width: width, height: height)
+                    .overlay {
+                        CachedAsyncImage(string: picture, decodeSize: .points(width: width, height: height))
+                            .frame(width: width, height: height)
+                    }
+                    .clipped()
                 LinearGradient(
                     stops: [
                         .init(color: .black.opacity(0.10), location: 0),
@@ -82,6 +91,7 @@ struct KhanFliXFolderFace: View {
                     startPoint: .top,
                     endPoint: .bottom
                 )
+                .frame(width: width, height: height)
             }
             Text(title)
                 .font(.system(size: 26, weight: .bold))
@@ -90,8 +100,10 @@ struct KhanFliXFolderFace: View {
                 .lineLimit(2)
                 .padding(Theme.Spacing.md)
                 .shadow(color: .black.opacity(0.5), radius: 4, y: 1)
+                .frame(maxWidth: width, alignment: picture == nil ? .center : .leading)
         }
         .frame(width: width, height: height)
+        .clipped()
         .accessibilityLabel(title)
     }
 }
