@@ -135,15 +135,17 @@ index 677c70a..4707526 100644
              SearchPerfProbe.fired(query: trimmed)
              #endif
 diff --git a/iosApp/NuvioTV/Screens/Settings/HomeScreenSettingsPane.swift b/iosApp/NuvioTV/Screens/Settings/HomeScreenSettingsPane.swift
-index aa1e970..ae22e54 100644
+index aa1e970..f7317ba 100644
 --- a/iosApp/NuvioTV/Screens/Settings/HomeScreenSettingsPane.swift
 +++ b/iosApp/NuvioTV/Screens/Settings/HomeScreenSettingsPane.swift
-@@ -35,6 +35,12 @@ struct HomeScreenSettingsPane: View {
+@@ -35,6 +35,14 @@ struct HomeScreenSettingsPane: View {
      @AppStorage(HomeLayout.defaultsKey) private var homeLayoutRaw = HomeLayout.defaultValue.rawValue
      /// KhanFliX: the Top 10 rows switch (KhanFliXHomeExtras).
      @AppStorage(KhanFliXHomeExtras.topRowsSwitchKey) private var khanflixTopRows = true
 +    /// KhanFliX: the New Episodes row switch (KhanFliXHomeExtras).
 +    @AppStorage(KhanFliXHomeExtras.newEpisodesSwitchKey) private var khanflixNewEpisodes = true
++    /// KhanFliX: the Coming Soon row switch (KhanFliXHomeExtras).
++    @AppStorage(KhanFliXHomeExtras.comingSoonSwitchKey) private var khanflixComingSoon = true
 +    /// KhanFliX: the Continue Watching tidy switch (KhanFliXContinueWatching).
 +    @AppStorage("khanflix_cw_tidy") private var khanflixTidyContinueWatching = true
 +    /// KhanFliX: bumped by Reset Speed Report so the rows redraw.
@@ -151,10 +153,25 @@ index aa1e970..ae22e54 100644
      /// FEAT-71 (Steven, rc4 verdict 2026-10-16): the Stage folder page's Rows / Grid choice, moved out
      /// of the folder page's Edit band into Settings (`FolderLayoutDefault`, device-local). Stored as
      /// the enum itself (`String` raw value), so the picker binds to it directly; an unset or unknown
-@@ -333,6 +339,48 @@ struct HomeScreenSettingsPane: View {
+@@ -333,6 +341,63 @@ struct HomeScreenSettingsPane: View {
                      )
                  )
  
++                // KhanFliX: Coming Soon row after the Top 10 rows (KhanFliXHomeExtras).
++                SettingsToggleRow(
++                    title: String(localized: "Coming Soon Row"),
++                    subtitle: khanflixComingSoon
++                        ? String(localized: "films and series out in the next 60 days; add one to your Library to be reminded")
++                        : String(localized: "no Coming Soon row"),
++                    isOn: Binding(
++                        get: { khanflixComingSoon },
++                        set: { newValue in
++                            khanflixComingSoon = newValue
++                            KhanFliXHomeExtras.shared.topRowsSwitchChanged()
++                        }
++                    )
++                )
++
 +                // KhanFliX: New Episodes row first on Home (KhanFliXHomeExtras).
 +                SettingsToggleRow(
 +                    title: String(localized: "New Episodes Row"),

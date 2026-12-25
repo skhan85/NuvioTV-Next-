@@ -171,6 +171,100 @@ object KhanFliXTopRows {
         )
     }
 
+    const val COMING_SOON_KEY = "khanflix_coming_soon"
+    private const val COMING_SOON_DAYS = 60
+
+    /**
+     * The Coming Soon row (after the main KhanFliX TV app): films streaming in the next 60 days
+     * (US digital release) and series premiering in that time, soonest first, up to 20. On a Kids
+     * profile: family films rated G/PG and kids' series only. Save one to the Library ("Add to
+     * Library" on its page) to be reminded: it then shows in the calendar and New Episodes.
+     * Empty when TMDB can't be reached.
+     */
+    @Throws(Throwable::class)
+    suspend fun comingSoonChecked(kids: Boolean): List<HomeCatalogSection> {
+        val apiKey = TmdbSettingsRepository.effectiveApiKey().takeIf(String::isNotBlank) ?: return emptyList()
+        val today = com.nuvio.app.features.watchprogress.CurrentDateProvider.todayIsoDate().take(10)
+        val until = addDays(today, COMING_SOON_DAYS) ?: return emptyList()
+        val movieQuery = buildMap {
+            put("region", "US")
+            put("with_release_type", "4")
+            put("release_date.gte", addDays(today, 1) ?: today)
+            put("release_date.lte", until)
+            put("sort_by", "popularity.desc")
+            put("include_adult", "false")
+            put("language", "en-US")
+            if (kids) {
+                put("certification_country", "US")
+                put("certification.lte", "PG")
+                put("with_genres", "10751")
+            }
+        }
+        val tvQuery = buildMap {
+            put("first_air_date.gte", addDays(today, 1) ?: today)
+            put("first_air_date.lte", until)
+            put("sort_by", "popularity.desc")
+            put("include_adult", "false")
+            put("language", "en-US")
+            put("with_original_language", "en|hi")
+            if (kids) put("with_genres", "10762")
+        }
+        suspend fun page(endpoint: String, query: Map<String, String>, tmdbType: String): List<MetaPreview> = try {
+            json.decodeFromString<Page>(httpGetText(buildTmdbUrl(endpoint, apiKey, query)))
+                .results.filter { it.id > 0 && !it.adult && !it.posterPath.isNullOrBlank() }
+                .mapNotNull { it.toPreview(tmdbType) }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            log.w { "Coming Soon fetch failed for $endpoint: ${error::class.simpleName}" }
+            emptyList()
+        }
+        val items = (page("discover/movie", movieQuery, "movie") + page("discover/tv", tvQuery, "tv"))
+            .sortedBy { it.rawReleaseDate ?: "9999" }
+            .take(20)
+        if (items.size < 4) return emptyList()
+        return listOf(
+            HomeCatalogSection(
+                key = COMING_SOON_KEY,
+                title = "Coming Soon",
+                subtitle = "",
+                addonName = "TMDB",
+                target = CatalogTarget.Addon(
+                    manifestUrl = "khanflix://coming-soon",
+                    contentType = "movie",
+                    catalogId = COMING_SOON_KEY,
+                ),
+                items = items,
+                availableItemCount = items.size,
+                hasMore = false,
+            ),
+        )
+    }
+
+    /** "2026-12-25" plus [days], or null for a date it can't read. */
+    internal fun addDays(isoDate: String, days: Int): String? {
+        val parts = isoDate.split('-').mapNotNull(String::toIntOrNull)
+        if (parts.size != 3) return null
+        var (y, m, d) = parts
+        // Days from civil (Howard Hinnant), then back.
+        y -= if (m <= 2) 1 else 0
+        val era = (if (y >= 0) y else y - 399) / 400
+        val yoe = y - era * 400
+        val doy = (153 * (m + (if (m > 2) -3 else 9)) + 2) / 5 + d - 1
+        val doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        val z = era * 146097 + doe - 719468 + days
+        val z2 = z + 719468
+        val era2 = (if (z2 >= 0) z2 else z2 - 146096) / 146097
+        val doe2 = z2 - era2 * 146097
+        val yoe2 = (doe2 - doe2 / 1460 + doe2 / 36524 - doe2 / 146096) / 365
+        val doy2 = doe2 - (365 * yoe2 + yoe2 / 4 - yoe2 / 100)
+        val mp = (5 * doy2 + 2) / 153
+        val day = doy2 - (153 * mp + 2) / 5 + 1
+        val month = mp + (if (mp < 10) 3 else -9)
+        val year = yoe2 + era2 * 400 + (if (month <= 2) 1 else 0)
+        return "${year.toString().padStart(4, '0')}-${month.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}"
+    }
+
     const val NEW_EPISODES_KEY = "khanflix_new_episodes"
     private const val NEW_EPISODES_DAYS = 7
 

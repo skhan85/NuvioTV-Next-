@@ -23,6 +23,7 @@ final class KhanFliXHomeExtras: ObservableObject {
 
     nonisolated static let topRowsSwitchKey = "khanflix_top10_rows"
     nonisolated static let newEpisodesSwitchKey = "khanflix_new_episodes_row"
+    nonisolated static let comingSoonSwitchKey = "khanflix_coming_soon_row"
     private static let ratingsKey = "khanflix.next.usRatings.v1"
     private static let refreshInterval: TimeInterval = 6 * 60 * 60
     private static let lookupConcurrency = 6
@@ -50,6 +51,7 @@ final class KhanFliXHomeExtras: ObservableObject {
     private var calendarStarted = false
 
     private var topSections: [HomeCatalogSection] = []
+    private var comingSoonSections: [HomeCatalogSection] = []
     private var topLoadedForKids: Bool?
     private var topLoadedAt: Date?
     private var topLoading = false
@@ -76,6 +78,10 @@ final class KhanFliXHomeExtras: ObservableObject {
         UserDefaults.standard.object(forKey: newEpisodesSwitchKey) as? Bool ?? true
     }
 
+    static var comingSoonEnabled: Bool {
+        UserDefaults.standard.object(forKey: comingSoonSwitchKey) as? Bool ?? true
+    }
+
     // MARK: Home rows
 
     /// The Settings switch moved: rebuild Home so the rows come or go now.
@@ -92,7 +98,7 @@ final class KhanFliXHomeExtras: ObservableObject {
     func compose(_ built: [HomeRow]) -> [HomeRow] {
         let kids = NextKidsProfile.isActiveProfileKids
         refreshTopRowsIfNeeded(kids: kids)
-        noteComingSoon(built)
+        noteComingSoon(built + comingSoonSections.map { HomeRow.catalog($0) })
 
         startNewEpisodesIfNeeded()
         var rows: [HomeRow] = []
@@ -102,6 +108,10 @@ final class KhanFliXHomeExtras: ObservableObject {
         }
         if Self.topRowsEnabled && topLoadedForKids == kids {
             rows += topSections.map { HomeRow.catalog($0) }
+        }
+        // KhanFliX: Coming Soon (after the main KhanFliX TV app) after the Top 10 rows.
+        if Self.comingSoonEnabled && topLoadedForKids == kids {
+            rows += comingSoonSections.map { HomeRow.catalog($0) }
         }
         guard kids else { return rows + built }
 
@@ -158,22 +168,25 @@ final class KhanFliXHomeExtras: ObservableObject {
     }
 
     private func refreshTopRowsIfNeeded(kids: Bool) {
-        guard Self.topRowsEnabled, !topLoading else { return }
+        guard Self.topRowsEnabled || Self.comingSoonEnabled, !topLoading else { return }
         if topLoadedForKids == kids, let at = topLoadedAt, Date().timeIntervalSince(at) < Self.refreshInterval { return }
         topLoading = true
         Task { @MainActor [weak self] in
             let result = try? await KhanFliXTopRows.shared.loadChecked(kids: kids)
+            let soon = (try? await KhanFliXTopRows.shared.comingSoonChecked(kids: kids)) ?? []
             guard let self else { return }
             self.topLoading = false
-            guard let result, !result.sections.isEmpty else {
+            let top = result?.sections ?? []
+            guard !top.isEmpty || !soon.isEmpty else {
                 // Try again on the next rebuild after a short pause, not on every one.
                 self.topLoadedAt = Date().addingTimeInterval(-Self.refreshInterval + 120)
                 return
             }
-            self.topSections = result.sections
+            self.topSections = top
+            self.comingSoonSections = soon
             self.topLoadedForKids = kids
             self.topLoadedAt = Date()
-            let ids = Set(result.ids)
+            let ids = Set(result?.ids ?? [])
             if ids != self.topIds { self.topIds = ids }
             self.revision &+= 1
         }
