@@ -23,10 +23,49 @@ index 3690a0d..abad80a 100644
          LaunchTrace.mark("app_init")  // BUG-26: cold-start attribution zero point
          #endif
 diff --git a/iosApp/NuvioTV/Screens/DetailView.swift b/iosApp/NuvioTV/Screens/DetailView.swift
-index fb1ce4f..3c09135 100644
+index fb1ce4f..b9ba8c3 100644
 --- a/iosApp/NuvioTV/Screens/DetailView.swift
 +++ b/iosApp/NuvioTV/Screens/DetailView.swift
-@@ -3635,7 +3635,8 @@ struct DetailView: View {
+@@ -553,6 +553,8 @@ struct DetailView: View {
+     @AppStorage(DetailSettingsKeys.sectionCollection) private var sectionCollection = true
+     @AppStorage(DetailSettingsKeys.sectionTrailers) private var sectionTrailers = true
+     @AppStorage(DetailSettingsKeys.sectionMoreLikeThis) private var sectionMoreLikeThis = true
++    /// KhanFliX: Like / Not for me (KhanFliXFeedback), for the Rate button's label.
++    @ObservedObject private var khanflixFeedback = KhanFliXFeedback.shared
+     @AppStorage(DetailSettingsKeys.sectionComments) private var sectionComments = true
+     @AppStorage(DetailSettingsKeys.sectionAbout) private var sectionAbout = true
+     /// C5 (A1.3): the episode shelf's "Hide Episode Spoilers" setting; the Cinematic hero must not
+@@ -2977,6 +2979,29 @@ struct DetailView: View {
+             .probeActionHeight("library", $debugActionHeights)
+             #endif
+ 
++            // KhanFliX: Rate = Like / Not for me (KhanFliXFeedback): feeds Because you liked.
++            if let khanflixMeta = model.meta {
++                let khanflixRating = khanflixFeedback.value(id: khanflixMeta.id)
++                compactActionButtonStyle(
++                    Button {
++                        khanflixFeedback.cycle(id: khanflixMeta.id, type: khanflixMeta.type, name: khanflixMeta.name)
++                    } label: {
++                        actionButtonPadding(
++                            actionLabel(
++                                verbatim: khanflixRating == .liked ? "Liked"
++                                    : (khanflixRating == .notForMe ? "Not for Me" : "Rate"),
++                                systemImage: khanflixRating == .notForMe ? "hand.thumbsdown.fill"
++                                    : (khanflixRating == .liked ? "hand.thumbsup.fill" : "hand.thumbsup")
++                            )
++                            .font(Theme.Font.meta)
++                            .detailActiveGlyph(active: khanflixRating != nil),
++                            horizontal: Theme.Spacing.md
++                        )
++                    }
++                )
++                .accessibilityIdentifier("detail_action_khanflix_rate")
++            }
++
+             // Episode shuffle: series only, and only while the global switch is on. Last in the
+             // row so the existing buttons keep their positions. On for this show = the accent on
+             // the glyph plus the filled shuffle symbol (W3-17), the same active treatment as
+@@ -3635,7 +3660,8 @@ struct DetailView: View {
  
      @ViewBuilder
      private var moreLikeThisRow: some View {

@@ -261,6 +261,48 @@ object KhanFliXTopRows {
         )
     }
 
+    const val BECAUSE_KEY = "khanflix_because_liked"
+
+    /**
+     * "Because you liked <name>": TMDB's recommendations for a liked title, up to 20, or empty.
+     * [type] is the catalog type, [id] an IMDb or tmdb: id.
+     */
+    @Throws(Throwable::class)
+    suspend fun becauseLikedChecked(type: String, id: String, name: String): List<HomeCatalogSection> {
+        val apiKey = TmdbSettingsRepository.effectiveApiKey().takeIf(String::isNotBlank) ?: return emptyList()
+        val tmdbType = if (type.equals("movie", ignoreCase = true)) "movie" else "tv"
+        val items = try {
+            val tmdbId = TmdbService.ensureTmdbId(id, tmdbType) ?: return emptyList()
+            json.decodeFromString<Page>(
+                httpGetText(buildTmdbUrl("$tmdbType/$tmdbId/recommendations", apiKey, mapOf("language" to "en-US"))),
+            ).results.filter { it.id > 0 && !it.adult && !it.posterPath.isNullOrBlank() }
+                .take(20)
+                .mapNotNull { it.toPreview(tmdbType) }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            log.w { "Because-you-liked fetch failed: ${error::class.simpleName}" }
+            emptyList()
+        }
+        if (items.size < 4) return emptyList()
+        return listOf(
+            HomeCatalogSection(
+                key = BECAUSE_KEY,
+                title = "Because you liked $name",
+                subtitle = "",
+                addonName = "TMDB",
+                target = CatalogTarget.Addon(
+                    manifestUrl = "khanflix://because",
+                    contentType = if (tmdbType == "tv") "series" else "movie",
+                    catalogId = BECAUSE_KEY,
+                ),
+                items = items,
+                availableItemCount = items.size,
+                hasMore = false,
+            ),
+        )
+    }
+
     /** "2026-12-25" plus [days], or null for a date it can't read. */
     internal fun addDays(isoDate: String, days: Int): String? {
         val parts = isoDate.split('-').mapNotNull(String::toIntOrNull)

@@ -40,12 +40,13 @@ grouped by the files it edits. This page tracks where each tweak stands.
 | Source languages: AIOStreams' small-caps language line (📣 ᴇɴ • ʜɪ) read, multi/dual audio shown as "Multiple languages"; with an audio language picked in Settings › Playback, sources in it come first in each add-on's list | `KhanFliXStreamLanguages.kt` + `source-z-khanflix-tweaks.patch` |
 | Coming Soon row after the Top 10 rows: films streaming in the next 60 days and series premiering (English and Hindi), soonest first, with COMING SOON tags; Add to Library on a title's page is the reminder (Settings › Home Screen › Coming Soon Row) | `KhanFliXTopRows.kt`, `KhanFliXHomeExtras.swift`, `source-z-khanflix-tweaks.patch` |
 | Language tags (HINDI, KOREAN…) on non-English titles from the Top 10 and Coming Soon rows | `KhanFliXTopRows.kt`, `KhanFliXHomeExtras.swift` |
+| Rate button on the details page (Rate → Liked → Not for Me): the newest liked title gets a "Because you liked …" row (TMDB recommendations); Not for Me titles leave the KhanFliX rows | `KhanFliXFeedback.swift`, `KhanFliXHomeExtras.swift`, `KhanFliXTopRows.kt`, `source-z-khanflix-tweaks.patch` |
 | KhanFliX icon, told apart by a gold background and a NEXT tag | `branding/` |
 
 ## Still to port, in order
 
 1. Home rows: language tags on add-on catalog titles too (their catalogs don't carry the language).
-2. Like / Not for me, the "Because you liked" row, Play Something.
+2. Play Something.
 3. Netflix Style for Home and the details page, Rate button, Top 10 badge, studio logos.
 4. Sources: an episode's links fetched again after 30 minutes; faster search.
 5. Release calendar insights, the "What's new" note, the dark launch background.

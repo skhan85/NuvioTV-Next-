@@ -52,6 +52,9 @@ final class KhanFliXHomeExtras: ObservableObject {
 
     private var topSections: [HomeCatalogSection] = []
     private var comingSoonSections: [HomeCatalogSection] = []
+    private var becauseSections: [HomeCatalogSection] = []
+    private var becauseFor: String?
+    private var becauseLoading = false
     private var topLoadedForKids: Bool?
     private var topLoadedAt: Date?
     private var topLoading = false
@@ -89,6 +92,53 @@ final class KhanFliXHomeExtras: ObservableObject {
         revision &+= 1
     }
 
+    /// A title was rated (KhanFliXFeedback): Because you liked and Not for me follow now.
+    func feedbackChanged() {
+        revision &+= 1
+    }
+
+    private func refreshBecauseIfNeeded() {
+        let liked = KhanFliXFeedback.shared.newestLiked
+        let key = liked.map { "\($0.type):\($0.id)" }
+        guard key != becauseFor, !becauseLoading else { return }
+        guard let liked, let key else {
+            becauseFor = nil
+            becauseSections = []
+            return
+        }
+        becauseLoading = true
+        Task { @MainActor [weak self] in
+            let sections = (try? await KhanFliXTopRows.shared.becauseLikedChecked(type: liked.type, id: liked.id, name: liked.name)) ?? []
+            guard let self else { return }
+            self.becauseLoading = false
+            self.becauseFor = key
+            self.becauseSections = sections
+            self.revision &+= 1
+        }
+    }
+
+    /// The KhanFliX rows without titles rated Not for me (a row left with fewer than 3 goes).
+    private static func withoutNotForMe(_ rows: [HomeRow]) -> [HomeRow] {
+        let hidden = KhanFliXFeedback.shared.notForMeIds
+        guard !hidden.isEmpty else { return rows }
+        return rows.compactMap { row in
+            guard case .catalog(let section) = row else { return row }
+            let kept = section.items.filter { !hidden.contains($0.id) }
+            if kept.count == section.items.count { return row }
+            guard kept.count >= 3 else { return nil }
+            return .catalog(HomeCatalogSection(
+                key: section.key,
+                title: section.title,
+                subtitle: section.subtitle,
+                addonName: section.addonName,
+                target: section.target,
+                items: kept,
+                availableItemCount: Int32(kept.count),
+                hasMore: section.hasMore
+            ))
+        }
+    }
+
     /// The New Episodes switch moved.
     func newEpisodesSwitchChanged() {
         if Self.newEpisodesEnabled { startNewEpisodesIfNeeded() }
@@ -106,6 +156,9 @@ final class KhanFliXHomeExtras: ObservableObject {
         if Self.newEpisodesEnabled, let newEpisodesSection {
             rows.append(.catalog(newEpisodesSection))
         }
+        refreshBecauseIfNeeded()
+        // KhanFliX: Because you liked … (KhanFliXFeedback) before the Top 10 rows.
+        rows += becauseSections.map { HomeRow.catalog($0) }
         if Self.topRowsEnabled && topLoadedForKids == kids {
             rows += topSections.map { HomeRow.catalog($0) }
         }
@@ -113,6 +166,7 @@ final class KhanFliXHomeExtras: ObservableObject {
         if Self.comingSoonEnabled && topLoadedForKids == kids {
             rows += comingSoonSections.map { HomeRow.catalog($0) }
         }
+        rows = Self.withoutNotForMe(rows)
         guard kids else { return rows + built }
 
         var unknown: [MetaPreview] = []
