@@ -46,14 +46,16 @@ enum NextKidsProfile {
     @MainActor
     static func filter(_ items: [MetaPreview]) -> [MetaPreview] {
         guard isActiveProfileKids else { return items }
-        return items.filter(isAllowed)
+        // KhanFliX: genre filter plus the US rating limit (KhanFliXHomeExtras).
+        return items.filter { isAllowed($0) && KhanFliXHomeExtras.shared.kidsRatingAllows($0) }
     }
 
     @MainActor
     static func filterSections(_ sections: [HomeCatalogSection]) -> [HomeCatalogSection] {
         guard isActiveProfileKids else { return sections }
         return sections.compactMap { section in
-            let kept = section.items.filter(isAllowed)
+            // KhanFliX: genre filter plus the US rating limit (KhanFliXHomeExtras).
+            let kept = section.items.filter { isAllowed($0) && KhanFliXHomeExtras.shared.kidsRatingAllows($0) }
             guard !kept.isEmpty else { return nil }
             return HomeCatalogSection(
                 key: section.key,

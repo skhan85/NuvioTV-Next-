@@ -36,16 +36,16 @@ grouped by the files it edits. This page tracks where each tweak stands.
 | New Episodes row first on Home (after Nuvio One): followed shows with an episode out this week, newest first, plus a NEW EPISODE poster tag (Settings › Home Screen › New Episodes Row) | `source-z-khanflix-tweaks.patch` + `KhanFliXHomeExtras.swift`, `KhanFliXTopRows.kt` |
 | What's about to play, shown for a moment before the hand-off to Infuse (after Nuvio Arc): "Opening in Infuse · 4K · DV · BluRay REMUX · TrueHD Atmos 7.1 · 14.2 GB" (switch `khanflix_handoff_card`) | same + `KhanFliXHandoffCard.swift`, `KhanFliXStreamSummary.kt` |
 | Speed Report (Settings › Home Screen): launch and profile → Home rows, opening a title, sources listed, Play → Infuse, search results; last 12 of each on this Apple TV. Shared debug logs are off in release builds (warnings and errors stay) | `source-z-khanflix-tweaks.patch` + `KhanFliXSpeed.swift`, `KhanFliXPerf.kt` |
+| Kids rating limit on Search, More Like This and after-play suggestions: titles with a known US rating above G/PG/TV-PG are held back; ones not looked up yet show and are looked up | `next-overlay/.../NextKidsProfile.swift`, `KhanFliXHomeExtras.swift`, `source-z-khanflix-tweaks.patch` (More Like This) |
 | KhanFliX icon, told apart by a magenta background and a NEXT tag | `branding/` |
 
 ## Still to port, in order
 
-1. Kids: the rating limit on Search and More Like This (Home has it).
-2. Home rows: Coming Soon with Remind Me, language tags on non-English titles.
-3. Like / Not for me, the "Because you liked" row, Play Something.
-4. Netflix Style for Home and the details page, Rate button, Top 10 badge, studio logos.
-5. Sources: Hindi and Multi-audio tags, sources in the profile's audio language first, an episode's links fetched again after 30 minutes; faster search.
-6. Release calendar insights, the "What's new" note, the dark launch background.
+1. Home rows: Coming Soon with Remind Me, language tags on non-English titles.
+2. Like / Not for me, the "Because you liked" row, Play Something.
+3. Netflix Style for Home and the details page, Rate button, Top 10 badge, studio logos.
+4. Sources: Hindi and Multi-audio tags, sources in the profile's audio language first, an episode's links fetched again after 30 minutes; faster search.
+5. Release calendar insights, the "What's new" note, the dark launch background.
 
 ## Not ported
 

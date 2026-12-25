@@ -205,6 +205,16 @@ final class KhanFliXHomeExtras: ObservableObject {
 
     // MARK: Ratings
 
+    /// The Kids rating limit outside Home (Search, More Like This, after-play suggestions): false
+    /// only for a title whose known US rating is above the limit. A title not looked up yet passes
+    /// (the genre filter still applies) and is looked up now, so it is held back next time.
+    func kidsRatingAllows(_ item: MetaPreview) -> Bool {
+        let key = Self.ratingKey(item)
+        if let rating = ratings[key] { return KhanFliXTopRows.shared.isKidSafe(rating: rating) }
+        if !failedRatings.contains(key) { lookUp([item]) }
+        return true
+    }
+
     private static func ratingKey(_ item: MetaPreview) -> String { "\(item.type):\(item.id)" }
 
     private func lookUp(_ items: [MetaPreview]) {

@@ -22,6 +22,20 @@ index 3690a0d..abad80a 100644
          #if DEBUG
          LaunchTrace.mark("app_init")  // BUG-26: cold-start attribution zero point
          #endif
+diff --git a/iosApp/NuvioTV/Screens/DetailView.swift b/iosApp/NuvioTV/Screens/DetailView.swift
+index fb1ce4f..3c09135 100644
+--- a/iosApp/NuvioTV/Screens/DetailView.swift
++++ b/iosApp/NuvioTV/Screens/DetailView.swift
+@@ -3635,7 +3635,8 @@ struct DetailView: View {
+ 
+     @ViewBuilder
+     private var moreLikeThisRow: some View {
+-        let items = model.meta?.moreLikeThis ?? []
++        // KhanFliX: a Kids profile's genre and rating limits apply here too (NextKidsProfile).
++        let items = NextKidsProfile.filter(model.meta?.moreLikeThis ?? [])
+         if !items.isEmpty {
+             // BUG-187: a child view owning its `FocusState`, so the remembered card costs
+             // `DetailView` no new focus state (and no body re-run per Left/Right).
 diff --git a/iosApp/NuvioTV/Screens/DetailViewModel.swift b/iosApp/NuvioTV/Screens/DetailViewModel.swift
 index 1084704..3dce042 100644
 --- a/iosApp/NuvioTV/Screens/DetailViewModel.swift
