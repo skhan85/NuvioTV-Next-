@@ -173,3 +173,94 @@ struct KhanFliXTop10Box: View {
         .accessibilityHidden(true)
     }
 }
+
+/// KhanFliX: KhanFliX Style's Continue Watching card face, drawn inside `LandscapeCard`'s artwork
+/// (so it lifts with the card on focus): a soft fade, the round play button, a violet NEW EPISODE
+/// tag, "S3:E24", a thin violet progress line and the indigo strip with ⓘ and ⋮ under it, as on
+/// iPhone. On the TV the ⓘ and ⋮ are a picture only: holding Select opens the card's menu.
+struct KhanFliXContinueFace: View {
+    let progress: Double?
+    let episode: String?
+    let badge: String?
+
+    static let stripHeight: CGFloat = 40
+
+    var body: some View {
+        VStack(spacing: 0) {
+            GeometryReader { geo in
+                ZStack {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0.55),
+                            .init(color: .black.opacity(0.7), location: 1),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    if badge == nil || progress != nil {
+                        KhanFliXPlayCircle(size: min(geo.size.width, geo.size.height) * 0.42)
+                    }
+                    if let badge {
+                        Text(badge)
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(Color.white)
+                            .lineLimit(1)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(KhanFliXStyle.violet, in: RoundedRectangle(cornerRadius: 3))
+                            .padding(.top, 10)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    }
+                    if let episode {
+                        Text(episode)
+                            .font(.system(size: 22, weight: .bold))
+                            .foregroundStyle(Color.white)
+                            .shadow(color: .black.opacity(0.6), radius: 3, y: 1)
+                            .padding(.bottom, 12)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    }
+                    if let progress {
+                        ZStack(alignment: .leading) {
+                            Rectangle().fill(Color.white.opacity(0.3))
+                            Rectangle()
+                                .fill(KhanFliXStyle.violet)
+                                .frame(width: geo.size.width * min(max(progress, 0), 1))
+                        }
+                        .frame(height: 5)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    }
+                }
+            }
+            HStack {
+                Image(systemName: "info.circle")
+                Spacer(minLength: 0)
+                Image(systemName: "ellipsis")
+                    .rotationEffect(.degrees(90))
+            }
+            .font(.system(size: 22, weight: .semibold))
+            .foregroundStyle(Color.white.opacity(0.8))
+            .padding(.horizontal, 12)
+            .frame(height: Self.stripHeight)
+            .background(Theme.Palette.surfaceElevated)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The iPhone's round play button: white ring over a dark disc.
+struct KhanFliXPlayCircle: View {
+    let size: CGFloat
+
+    var body: some View {
+        ZStack {
+            Circle().fill(Color.black.opacity(0.35))
+            Circle().strokeBorder(Color.white, lineWidth: 3)
+            Image(systemName: "play.fill")
+                .font(.system(size: size * 0.4, weight: .bold))
+                .foregroundStyle(Color.white)
+                .offset(x: size * 0.03)
+        }
+        .frame(width: size, height: size)
+    }
+}

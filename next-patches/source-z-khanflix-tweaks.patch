@@ -29,10 +29,34 @@ index 37febcc..086ae83 100644
              if isEntered {
                  if let url = pendingDeepLinkURL {
 diff --git a/iosApp/NuvioTV/DesignSystem/PosterCard.swift b/iosApp/NuvioTV/DesignSystem/PosterCard.swift
-index 239e45f..8138f7d 100644
+index 239e45f..d8b4561 100644
 --- a/iosApp/NuvioTV/DesignSystem/PosterCard.swift
 +++ b/iosApp/NuvioTV/DesignSystem/PosterCard.swift
-@@ -1652,7 +1652,8 @@ struct CardAirDatePill: View {
+@@ -1372,6 +1372,9 @@ struct LandscapeCard: View {
+     /// FEAT-64: the watched tick on a landscape catalog card (`PosterCard.watchBadge`'s rule and
+     /// view). nil (Continue Watching, Upcoming, every other call site) draws nothing.
+     var watchBadge: PosterWatchBadge? = nil
++    /// KhanFliX: a face drawn over the artwork, inside the ring band so it lifts with the card
++    /// (KhanFliX Style's Continue Watching card, `KhanFliXContinueFace`). nil: nothing extra.
++    var khanflixOverlay: AnyView? = nil
+ 
+     @Environment(\.isFocused) private var isFocused
+     @Environment(\.posterStyle) private var style
+@@ -1485,6 +1488,13 @@ struct LandscapeCard: View {
+                         }
+                     }
+ 
++                if let khanflixOverlay {
++                    khanflixOverlay
++                        .frame(width: width - 2 * inset, height: height - 2 * inset)
++                        .clipShape(RoundedRectangle(cornerRadius: max(0, style.cornerRadius - inset)))
++                        .frame(width: width, height: height)
++                }
++
+                 if overlayLeading != nil || overlayTrailing != nil {
+                     // Upcoming/CW artwork badges: sit above the progress bar (when present) and
+                     // inside the BUG-64 ring band, exactly like the bar itself. Static text —
+@@ -1652,7 +1662,8 @@ struct CardAirDatePill: View {
              .lineLimit(1)
              .padding(.horizontal, Theme.Spacing.sm)
              .padding(.vertical, Theme.Spacing.xxs)
@@ -356,10 +380,82 @@ index b6ab9c3..3ef9636 100644
              parts.append(episodeCode(season: season, episode: episode))
          }
 diff --git a/iosApp/NuvioTV/Screens/HomeView.swift b/iosApp/NuvioTV/Screens/HomeView.swift
-index 5a98006..fe07185 100644
+index 5a98006..524323c 100644
 --- a/iosApp/NuvioTV/Screens/HomeView.swift
 +++ b/iosApp/NuvioTV/Screens/HomeView.swift
-@@ -5859,6 +5859,10 @@ struct ContinueWatchingRow: View {
+@@ -5599,7 +5599,9 @@ struct ContinueWatchingRow: View {
+     /// (HomeView.reportRowFocus), not here.
+     var onItemFocusChange: ((WatchProgressEntry?) -> Void)? = nil
+     /// The shelf heading. FEAT-89: the Library tab shows the same row as "Resume Watching".
+-    var title: LocalizedStringKey = "Continue Watching"
++    /// KhanFliX: nil is the default title — "Continue Watching", or in KhanFliX Style
++    /// "Continue Watching for <profile name>" as on iPhone.
++    var title: LocalizedStringKey? = nil
+     /// Focus inside the shelf disables the reorder snap-back (mirrors upstream's
+     /// hasUserScrolledContinueWatching guard in their CW scroll stabilization).
+     @FocusState private var focusedVideoId: String?
+@@ -5677,7 +5679,7 @@ struct ContinueWatchingRow: View {
+             // CatalogRowView's structural comment — out-of-bounds frames froze the focus
+             // engine; all paddings must stay positive).
+             if cardTopReach == 0 {
+-                Text(title)
++                Text(shownTitle)
+                     .font(Theme.Font.sectionTitle)
+                     .foregroundStyle(Theme.Palette.textPrimary)
+             }
+@@ -5694,8 +5696,11 @@ struct ContinueWatchingRow: View {
+                                     title: entry.title,
+                                     imageURL: custom ?? imageURL(entry),
+                                     fallbackImageURL: custom == nil ? nil : imageURL(entry),
+-                                    progress: fraction(entry),
+-                                    overlayLeading: episodeCode(entry)
++                                    // KhanFliX: KhanFliX Style draws its own face (KhanFliXContinueFace).
++                                    progress: KhanFliXStyle.isOn ? nil : fraction(entry),
++                                    showTitle: KhanFliXStyle.isOn ? false : nil,
++                                    overlayLeading: KhanFliXStyle.isOn ? nil : episodeCode(entry),
++                                    khanflixOverlay: KhanFliXStyle.isOn ? khanflixFace(entry) : nil
+                                 )
+                                 // Drawn over the artwork's top-right corner: an overlay never
+                                 // affects the card's layout size or focus behaviour.
+@@ -5770,7 +5775,7 @@ struct ContinueWatchingRow: View {
+                 // mask never changes layout), so `pinnedRowTitleTracking` sees the same geometry.
+                 .overlay(alignment: .topLeading) {
+                     if cardTopReach > 0 {
+-                        Text(title)
++                        Text(shownTitle)
+                             .font(Theme.Font.sectionTitle)
+                             .foregroundStyle(Theme.Palette.textPrimary)
+                             .shadow(color: .black.opacity(0.7), radius: 8, y: 2)
+@@ -5853,12 +5858,39 @@ struct ContinueWatchingRow: View {
+ 
+     /// `S02E05` artwork badge for series entries (nil for movies — no badge). Same code shape as
+     /// the Upcoming row so the two shelves read as one system.
++    /// KhanFliX: the iPhone's Continue Watching face — "S3:E24", NEW EPISODE / NEW SEASON tag.
++    private func khanflixFace(_ entry: WatchProgressEntry) -> AnyView {
++        var episode: String?
++        if let season = entry.seasonNumber?.intValue, let number = entry.episodeNumber?.intValue {
++            episode = "S\(season):E\(number)"
++        }
++        let badge = entry.isContinueWatchingNextUp
++            ? KhanFliXContinueWatching.shared.dropFor(entry: entry)?.label
++            : nil
++        return AnyView(KhanFliXContinueFace(progress: fraction(entry), episode: episode, badge: badge))
++    }
++
++    /// KhanFliX: "Continue Watching", or "Continue Watching for <name>" in KhanFliX Style.
++    private var shownTitle: LocalizedStringKey {
++        if let title { return title }
++        if KhanFliXStyle.isOn,
++           let name = (ProfileRepository.shared.state.value_ as? ProfileState)?.activeProfile?.name
++               .trimmingCharacters(in: .whitespaces), !name.isEmpty {
++            return "Continue Watching for \(name)"
++        }
++        return "Continue Watching"
++    }
++
+     private func episodeCode(_ entry: WatchProgressEntry) -> String? {
+         guard let season = entry.seasonNumber?.intValue, let episode = entry.episodeNumber?.intValue else { return nil }
+         let code = String(format: "S%02dE%02d", season, episode)
          // FEAT-85: an Up Next card (the episode after the last one finished) says so, since it has
          // no progress bar to tell it apart from a card that resumes.
          if entry.isContinueWatchingNextUp {
