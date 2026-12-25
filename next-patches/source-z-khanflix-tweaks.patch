@@ -28,8 +28,22 @@ index 37febcc..086ae83 100644
              identity.isEntered = isEntered && auth.gate == .main
              if isEntered {
                  if let url = pendingDeepLinkURL {
+diff --git a/iosApp/NuvioTV/DesignSystem/PosterCard.swift b/iosApp/NuvioTV/DesignSystem/PosterCard.swift
+index 239e45f..8138f7d 100644
+--- a/iosApp/NuvioTV/DesignSystem/PosterCard.swift
++++ b/iosApp/NuvioTV/DesignSystem/PosterCard.swift
+@@ -1652,7 +1652,8 @@ struct CardAirDatePill: View {
+             .lineLimit(1)
+             .padding(.horizontal, Theme.Spacing.sm)
+             .padding(.vertical, Theme.Spacing.xxs)
+-            .background(Color.black.opacity(0.65), in: Capsule())
++            // KhanFliX: violet in KhanFliX Style, like the iPhone's Coming Soon tags.
++            .background(KhanFliXStyle.isOn ? KhanFliXStyle.violet : Color.black.opacity(0.65), in: Capsule())
+     }
+ }
+ 
 diff --git a/iosApp/NuvioTV/DesignSystem/Theme.swift b/iosApp/NuvioTV/DesignSystem/Theme.swift
-index 3eb6288..e69471b 100644
+index 3eb6288..56e5961 100644
 --- a/iosApp/NuvioTV/DesignSystem/Theme.swift
 +++ b/iosApp/NuvioTV/DesignSystem/Theme.swift
 @@ -16,9 +16,10 @@ enum Theme {
@@ -64,6 +78,16 @@ index 3eb6288..e69471b 100644
          }
  
          /// The luminance above which a colour counts as LIGHT: strictly above it, a fill takes dark
+@@ -165,7 +169,8 @@ enum Theme {
+         /// Rating star.
+         static let star = Color(hex: 0xFFC857)
+         /// Progress bar fill (continue watching).
+-        static let progress = Color(hex: 0xFF5252)
++        // KhanFliX: var so KhanFliX Style can make progress bars violet.
++        nonisolated(unsafe) static var progress = Color(hex: 0xFF5252)
+         /// Label color on the system focus platter (near-white). Public mirror of
+         /// `FlatControlStyles.FocusLook.onPlatter` — that type stays private to
+         /// FlatControlStyles.swift, so call sites elsewhere (e.g. `StreamBadges.swift`, BUG-28)
 diff --git a/iosApp/NuvioTV/NuvioTVApp.swift b/iosApp/NuvioTV/NuvioTVApp.swift
 index 3690a0d..abad80a 100644
 --- a/iosApp/NuvioTV/NuvioTVApp.swift
@@ -76,6 +100,36 @@ index 3690a0d..abad80a 100644
          #if DEBUG
          LaunchTrace.mark("app_init")  // BUG-26: cold-start attribution zero point
          #endif
+diff --git a/iosApp/NuvioTV/Screens/BrowseComponents.swift b/iosApp/NuvioTV/Screens/BrowseComponents.swift
+index 3a1c286..6a08f10 100644
+--- a/iosApp/NuvioTV/Screens/BrowseComponents.swift
++++ b/iosApp/NuvioTV/Screens/BrowseComponents.swift
+@@ -5405,6 +5405,10 @@ struct CatalogRowView: View {
+                                 }
+                             }
+                             .focused($focusedItemId, equals: item.id)
++                            // KhanFliX: KhanFliX Style's big rank numbers on the Top 10 rows.
++                            .modifier(KhanFliXTop10Rank(rank: khanflixRank(item),
++                                                        artworkHeight: posterStyle.height,
++                                                        topPad: cardTopReach))
+                             // BUG-158: see `tileShowingItemId`. Set on the whole link so the button
+                             // style, the artwork and the tile read it. Portrait rows only: in a
+                             // landscape row the base card never fades, the system lift raises card
+@@ -5600,6 +5604,14 @@ struct CatalogRowView: View {
+         }
+     }
+ 
++    /// KhanFliX: the 1-10 rank of a card on a KhanFliX Top 10 row (`KhanFliXTopRows`), else nil.
++    private func khanflixRank(_ item: MetaPreview) -> Int? {
++        guard section.key.hasPrefix("khanflix_top10_"),
++              let index = section.items.firstIndex(where: { $0.id == item.id }),
++              index < 10 else { return nil }
++        return index + 1
++    }
++
+     /// Portrait poster by default; a 16:9 landscape card when the user enables landscape catalog
+     /// rows — both rendered by `InlineTrailerCard`, which also grows the muted trailer preview once
+     /// focus rests on the card. With inline trailers off it is a straight pass-through to the same
 diff --git a/iosApp/NuvioTV/Screens/CollectionsUI.swift b/iosApp/NuvioTV/Screens/CollectionsUI.swift
 index abda05b..971e1ba 100644
 --- a/iosApp/NuvioTV/Screens/CollectionsUI.swift

@@ -350,7 +350,12 @@ struct KhanFliXCardTagView: View {
     @ObservedObject private var extras = KhanFliXCardTags.shared
 
     var body: some View {
-        if let label = tag {
+        if let label = tag, label == "TOP 10", KhanFliXStyle.isOn {
+            // KhanFliX Style: the iPhone's TOP / 10 box in the top-trailing corner.
+            KhanFliXTop10Box()
+                .padding(Theme.Spacing.sm)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+        } else if let label = tag {
             Text(label)
                 .font(.system(size: 17, weight: .heavy))
                 .foregroundStyle(Color.white)

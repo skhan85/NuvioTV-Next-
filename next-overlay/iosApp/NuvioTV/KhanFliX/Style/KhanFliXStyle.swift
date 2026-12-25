@@ -33,10 +33,12 @@ enum KhanFliXStyle {
     static func paintAccents() -> Bool {
         KhanFliXFolderStyle.shared.preferBackdrop = isOn
         guard isOn else {
+            Theme.Palette.progress = Color(hex: 0xFF5252)
             Theme.Palette.surface = Color(hex: 0x1A1A1A)
             Theme.Palette.surfaceElevated = Color(hex: 0x242424)
             return false
         }
+        Theme.Palette.progress = Color(hex: violetHex)
         Theme.Palette.surface = Color(hex: 0x13132B)
         Theme.Palette.surfaceElevated = Color(hex: 0x1C1B3D)
         Theme.Palette.accent = Color(hex: gold)
@@ -105,5 +107,69 @@ struct KhanFliXFolderFace: View {
         .frame(width: width, height: height)
         .clipped()
         .accessibilityLabel(title)
+    }
+}
+
+/// KhanFliX: KhanFliX Style's Top 10 rows put a big outlined rank number beside each poster, the
+/// poster overlapping it slightly (as on iPhone). Decoration only: outside the card's button, never
+/// focusable. Nothing changes when `rank` is nil or the style is off.
+struct KhanFliXTop10Rank: ViewModifier {
+    let rank: Int?
+    let artworkHeight: CGFloat
+    let topPad: CGFloat
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let rank, KhanFliXStyle.isOn {
+            HStack(alignment: .top, spacing: -artworkHeight * 0.16) {
+                KhanFliXRankNumber(rank: rank, height: artworkHeight)
+                    .padding(.top, topPad)
+                content
+            }
+        } else {
+            content
+        }
+    }
+}
+
+/// The number itself: black with a white outline, as tall as the poster.
+struct KhanFliXRankNumber: View {
+    let rank: Int
+    let height: CGFloat
+
+    var body: some View {
+        let size = height * 0.78
+        let number = Text("\(rank)")
+            .tracking(rank == 10 ? -size * 0.08 : 0)
+            .font(.system(size: size, weight: .black))
+        ZStack {
+            ForEach(0..<8, id: \.self) { step in
+                let angle = Double(step) * Double.pi / 4
+                number
+                    .foregroundStyle(Color.white.opacity(0.85))
+                    .offset(x: cos(angle) * 3, y: sin(angle) * 3)
+            }
+            number.foregroundStyle(Color.black)
+        }
+        .fixedSize()
+        .frame(height: height, alignment: .bottom)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// KhanFliX: the iPhone's small TOP / 10 box, for a poster's top-trailing corner.
+struct KhanFliXTop10Box: View {
+    var body: some View {
+        VStack(spacing: -2) {
+            Text("TOP").font(.system(size: 11, weight: .black))
+            Text("10").font(.system(size: 21, weight: .black))
+        }
+        .foregroundStyle(Color.white)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .background(KhanFliXStyle.violet, in: RoundedRectangle(cornerRadius: 3))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
