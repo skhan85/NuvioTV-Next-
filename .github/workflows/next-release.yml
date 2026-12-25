@@ -226,7 +226,7 @@ jobs:
           /usr/libexec/PlistBuddy -c "Set :CFBundleName '${APP_DISPLAY_NAME}'" "${plist}" 2>/dev/null \
             || /usr/libexec/PlistBuddy -c "Add :CFBundleName string '${APP_DISPLAY_NAME}'" "${plist}"
 
-      # The NeXt icon (branding/make_next_icon.py): the KhanFliX K on a magenta and violet
+      # The NeXt icon (branding/make_next_icon.py): the KhanFliX K on a gold
       # background with a NEXT tag, so it is told apart from KhanFliX on the Home screen.
       - name: NeXt icon and Top Shelf images
         working-directory: src

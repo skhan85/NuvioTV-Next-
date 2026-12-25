@@ -37,7 +37,7 @@ grouped by the files it edits. This page tracks where each tweak stands.
 | What's about to play, shown for a moment before the hand-off to Infuse (after Nuvio Arc): "Opening in Infuse · 4K · DV · BluRay REMUX · TrueHD Atmos 7.1 · 14.2 GB" (switch `khanflix_handoff_card`) | same + `KhanFliXHandoffCard.swift`, `KhanFliXStreamSummary.kt` |
 | Speed Report (Settings › Home Screen): launch and profile → Home rows, opening a title, sources listed, Play → Infuse, search results; last 12 of each on this Apple TV. Shared debug logs are off in release builds (warnings and errors stay) | `source-z-khanflix-tweaks.patch` + `KhanFliXSpeed.swift`, `KhanFliXPerf.kt` |
 | Kids rating limit on Search, More Like This and after-play suggestions: titles with a known US rating above G/PG/TV-PG are held back; ones not looked up yet show and are looked up | `next-overlay/.../NextKidsProfile.swift`, `KhanFliXHomeExtras.swift`, `source-z-khanflix-tweaks.patch` (More Like This) |
-| KhanFliX icon, told apart by a magenta background and a NEXT tag | `branding/` |
+| KhanFliX icon, told apart by a gold background and a NEXT tag | `branding/` |
 
 ## Still to port, in order
 

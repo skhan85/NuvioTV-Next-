@@ -1,7 +1,7 @@
 """Makes the KhanFliX NeXt icon and Top Shelf images from the KhanFliX Apple TV artwork.
 
 NeXt keeps the KhanFliX K, so it is plainly the same family, and differs in two ways that are easy
-to see on the Home screen: the background is emerald green in place of KhanFliX's blue and
+to see on the Home screen: the background is gold in place of KhanFliX's blue and
 purple (the same light-to-dark sweep, recoloured), and a white "NEXT" tag sits under the K (its
 own layer, so it moves with the parallax). Inputs are the KhanFliX files in branding/khanflix-source (copied from
 skhan85/NuvioTV branding/assets); outputs go to branding/assets. Run: python3 branding/make_next_icon.py
@@ -15,10 +15,10 @@ HERE = Path(__file__).resolve().parent
 SRC = HERE / "khanflix-source"
 OUT = HERE / "assets"
 FONT = Path("/usr/share/fonts/opentype/inter/Inter-ExtraBold.otf")
-HUE = 0.40  # emerald green
-SATURATION = 0.75
-LIGHT_LIFT = 1.15  # KhanFliX's background is very dark; green reads better a touch lighter
-TAG_TEXT = (8, 72, 40, 255)  # deep green, to match
+HUE = 0.115  # gold (was emerald green until Dec 2026)
+SATURATION = 0.85
+LIGHT_LIFT = 1.9  # KhanFliX's background is very dark; gold needs it much lighter to shine
+TAG_TEXT = (92, 60, 8, 255)  # deep gold-brown, to match
 
 
 def shift_hue(im: Image.Image) -> Image.Image:
