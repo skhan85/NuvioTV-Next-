@@ -44,6 +44,24 @@ object KhanFliXTopRows {
 
     class Result(val sections: List<HomeCatalogSection>, val ids: List<String>)
 
+    private val languageNames = mapOf(
+        "hi" to "HINDI", "ta" to "TAMIL", "te" to "TELUGU", "ml" to "MALAYALAM", "kn" to "KANNADA",
+        "pa" to "PUNJABI", "bn" to "BENGALI", "mr" to "MARATHI", "ur" to "URDU", "ko" to "KOREAN",
+        "ja" to "JAPANESE", "es" to "SPANISH", "fr" to "FRENCH", "de" to "GERMAN", "it" to "ITALIAN",
+        "zh" to "CHINESE", "cn" to "CHINESE", "tr" to "TURKISH", "pt" to "PORTUGUESE", "th" to "THAI",
+    )
+    private val languageLock = kotlinx.atomicfu.locks.SynchronizedObject()
+    private val languageTags = HashMap<String, String>()
+
+    /** "HINDI", "KOREAN"… for a non-English title the Top 10 or Coming Soon rows brought in. */
+    fun languageTag(id: String): String? =
+        kotlinx.atomicfu.locks.synchronized(languageLock) { languageTags[id] }
+
+    private fun noteLanguage(id: String, code: String?) {
+        val name = code?.lowercase()?.let(languageNames::get) ?: return
+        kotlinx.atomicfu.locks.synchronized(languageLock) { languageTags[id] = name }
+    }
+
     @Serializable
     private class Page(val results: List<Entry> = emptyList())
 
@@ -59,6 +77,7 @@ object KhanFliXTopRows {
         @SerialName("first_air_date") val firstAirDate: String? = null,
         @SerialName("vote_average") val voteAverage: Double? = null,
         val adult: Boolean = false,
+        @SerialName("original_language") val originalLanguage: String? = null,
     )
 
     private class Spec(val key: String, val title: String, val tmdbType: String, val endpoint: String, val query: Map<String, String>)
@@ -157,6 +176,7 @@ object KhanFliXTopRows {
     private fun Entry.toPreview(tmdbType: String): MetaPreview? {
         val label = listOfNotNull(title, name).map(String::trim).firstOrNull(String::isNotBlank) ?: return null
         val date = (if (tmdbType == "tv") firstAirDate else releaseDate)?.takeIf(String::isNotBlank)
+        noteLanguage("tmdb:$id", originalLanguage)
         return MetaPreview(
             id = "tmdb:$id",
             type = if (tmdbType == "tv") "series" else "movie",

@@ -317,6 +317,7 @@ struct KhanFliXCardTagView: View {
         if extras.topIds.contains(itemId) { return "TOP 10" }
         if extras.newEpisodeIds.contains(itemId) { return "NEW EPISODE" }
         if extras.comingSoonIds.contains(itemId) { return "COMING SOON" }
-        return nil
+        // KhanFliX: the title's language when it isn't English (TMDB rows only).
+        return KhanFliXTopRows.shared.languageTag(id: itemId)
     }
 }
