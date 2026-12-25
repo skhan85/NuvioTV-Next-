@@ -358,13 +358,21 @@ struct KhanFliXCardTagView: View {
                 .padding(.vertical, 3)
                 .background(
                     RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .fill(label == "TOP 10" ? Color(red: 0.86, green: 0.08, blue: 0.10) : Color.black.opacity(0.75))
+                        .fill(fill(for: label))
                 )
                 .padding(Theme.Spacing.sm)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
+    }
+
+    /// KhanFliX Style: royal violet for TOP 10 / NEW EPISODE / COMING SOON (as on iPhone);
+    /// otherwise red TOP 10. Language tags stay dark.
+    private func fill(for label: String) -> Color {
+        let branded = label == "TOP 10" || label == "NEW EPISODE" || label == "COMING SOON"
+        if KhanFliXStyle.isOn { return branded ? KhanFliXStyle.violet : Color.black.opacity(0.75) }
+        return label == "TOP 10" ? Color(red: 0.86, green: 0.08, blue: 0.10) : Color.black.opacity(0.75)
     }
 
     private var tag: String? {

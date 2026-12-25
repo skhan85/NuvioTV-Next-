@@ -43,12 +43,13 @@ grouped by the files it edits. This page tracks where each tweak stands.
 | Rate button on the details page (Rate → Liked → Not for Me): the newest liked title gets a "Because you liked …" row (TMDB recommendations); Not for Me titles leave the KhanFliX rows | `KhanFliXFeedback.swift`, `KhanFliXHomeExtras.swift`, `KhanFliXTopRows.kt`, `source-z-khanflix-tweaks.patch` |
 | Top 10 badge on the details page: "TOP 10 · #3 in Movies Today" (or Kids Movies / Shows) for a title in today's Top 10 rows | `KhanFliXTopRows.kt`, `source-z-khanflix-tweaks.patch` |
 | KhanFliX icon, told apart by a gold background and a NEXT tag | `branding/` |
+| KhanFliX Style, the iPhone app's look (on by default, Settings › Home Screen › KhanFliX Style): midnight indigo #0B0B1B with gold buttons and focus, violet TOP 10 / NEW EPISODE / COMING SOON tags, and collection folders drawn as their first title's picture with the folder's name on it and a thin gold edge | `KhanFliXStyle.swift`, `KhanFliXFolderStyle.kt`, `source-z-khanflix-tweaks.patch` (Theme.swift, CollectionsUI.swift, FolderCoverResolver.kt) |
 
 ## Still to port, in order
 
 1. Home rows: language tags on add-on catalog titles too (their catalogs don't carry the language).
 2. Play Something.
-3. Netflix Style for Home and the details page, studio logos.
+3. Netflix Style (the iPhone's other look) and studio logos.
 4. Sources: an episode's links fetched again after 30 minutes; faster search.
 5. Release calendar insights, the "What's new" note, the dark launch background.
 

@@ -1,8 +1,26 @@
 diff --git a/iosApp/NuvioTV/ContentView.swift b/iosApp/NuvioTV/ContentView.swift
-index 37febcc..81f03d6 100644
+index 37febcc..086ae83 100644
 --- a/iosApp/NuvioTV/ContentView.swift
 +++ b/iosApp/NuvioTV/ContentView.swift
-@@ -367,6 +367,7 @@ struct ContentView: View {
+@@ -96,6 +96,8 @@ struct ContentView: View {
+     /// input — `Theme.Font` resolves the family itself, and its tokens are static reads that only
+     /// re-evaluate when the tree is re-identified, exactly like `Theme.Palette.accent`.
+     @AppStorage(Theme.AppFontFamily.defaultsKey) private var uiFont = "system"
++    // KhanFliX: KhanFliX Style changes the palette, so the screens rebuild when it is switched.
++    @AppStorage(KhanFliXStyle.switchKey) private var khanflixStyle = true
+     /// Search & Discover batch 2026-10-06 (A5): where Discover lives. Tab presence must be
+     /// launch-constant (T3), so the stored value joins the remount key below and `MainTabView`
+     /// resolves `showsDiscoverTab` once per tree (and hands it to the rail). A value that arrives
+@@ -309,7 +311,7 @@ struct ContentView: View {
+         //    `Palette.accent` uses, so it needs the same re-identification to take effect.
+         // Selected tab, Settings path and the two focus hints above are all held ABOVE this
+         // boundary, so a mode or font change costs the user nothing but the rebuild.
+-        .id("\(appTheme.paletteKey)|\(navigationStyle)|\(railVisibility)|\(NavigationChrome.railPosition(raw: railPosition).rawValue)|\(uiFont)|\(discoverPlacementRaw)|\(discoverPlacementRevision)")
++        .id("\(appTheme.paletteKey)|\(navigationStyle)|\(railVisibility)|\(NavigationChrome.railPosition(raw: railPosition).rawValue)|\(uiFont)|\(khanflixStyle)|\(discoverPlacementRaw)|\(discoverPlacementRevision)")
+         .onAppear {
+             // Scope identity W2: before auth starts, so the first publish already finds them.
+             identity.onRevoke = { state in applyIdentity(state) }
+@@ -367,6 +369,7 @@ struct ContentView: View {
          // Top Shelf snapshot mirrors the active profile's continue watching; only meaningful
          // once a profile is entered (data is profile-scoped).
          .onChange(of: entered) { _, isEntered in
@@ -10,6 +28,42 @@ index 37febcc..81f03d6 100644
              identity.isEntered = isEntered && auth.gate == .main
              if isEntered {
                  if let url = pendingDeepLinkURL {
+diff --git a/iosApp/NuvioTV/DesignSystem/Theme.swift b/iosApp/NuvioTV/DesignSystem/Theme.swift
+index 3eb6288..e69471b 100644
+--- a/iosApp/NuvioTV/DesignSystem/Theme.swift
++++ b/iosApp/NuvioTV/DesignSystem/Theme.swift
+@@ -16,9 +16,10 @@ enum Theme {
+         /// `nonisolated(unsafe)`: only mutated on the main actor, same contract as `accent` below.
+         nonisolated(unsafe) static var background = Color(hex: 0x0D0D0D)
+         /// Elevated surface (cards, sheets, shimmer base).
+-        static let surface = Color(hex: 0x1A1A1A)
++        // KhanFliX: var so KhanFliX Style can paint indigo surfaces (KhanFliXStyle.paintAccents).
++        nonisolated(unsafe) static var surface = Color(hex: 0x1A1A1A)
+         /// Higher-elevation surface (chips, controls).
+-        static let surfaceElevated = Color(hex: 0x242424)
++        nonisolated(unsafe) static var surfaceElevated = Color(hex: 0x242424)
+         /// Brand accent — mutable so the user's theme choice applies (see `applyTheme`). Reads are
+         /// re-evaluated when ContentView re-identifies the tree on a theme change, so plain static
+         /// access everywhere keeps working. `nonisolated(unsafe)`: only mutated on the main actor.
+@@ -43,6 +44,8 @@ enum Theme {
+         /// Retints the palette for a shared `AppTheme` (by enum name). Accents mirror mobile's
+         /// `ThemeColors.kt` (`AppTheme.nativeAccentHex`), with a brighter focus variant per theme.
+         static func applyTheme(named name: String) {
++            // KhanFliX: KhanFliX Style (on by default) sets its own gold accents and indigo surfaces.
++            if KhanFliXStyle.paintAccents() { return }
+             let accentHex: UInt32
+             let focusHex: UInt32
+             switch name {
+@@ -64,7 +67,8 @@ enum Theme {
+         /// (0x0D0D0D) and pure black (0x000000) — `surface`/`surfaceElevated` are left untouched so
+         /// cards keep contrast against the deeper background. Same shape as `applyTheme(named:)`.
+         static func applyOled(_ enabled: Bool) {
+-            background = Color(hex: enabled ? 0x000000 : 0x0D0D0D)
++            // KhanFliX: midnight indigo when KhanFliX Style is on.
++            background = Color(hex: enabled ? 0x000000 : KhanFliXStyle.restingBackground)
+         }
+ 
+         /// The luminance above which a colour counts as LIGHT: strictly above it, a fill takes dark
 diff --git a/iosApp/NuvioTV/NuvioTVApp.swift b/iosApp/NuvioTV/NuvioTVApp.swift
 index 3690a0d..abad80a 100644
 --- a/iosApp/NuvioTV/NuvioTVApp.swift
@@ -22,6 +76,126 @@ index 3690a0d..abad80a 100644
          #if DEBUG
          LaunchTrace.mark("app_init")  // BUG-26: cold-start attribution zero point
          #endif
+diff --git a/iosApp/NuvioTV/Screens/CollectionsUI.swift b/iosApp/NuvioTV/Screens/CollectionsUI.swift
+index abda05b..971e1ba 100644
+--- a/iosApp/NuvioTV/Screens/CollectionsUI.swift
++++ b/iosApp/NuvioTV/Screens/CollectionsUI.swift
+@@ -195,7 +195,7 @@ struct CollectionRowView: View {
+     private var naturalShelfHeight: CGFloat {
+         let captionChrome = Theme.Spacing.sm + Self.folderCaptionHeight
+         let maxTileHeight = collection.folders
+-            .map { FolderTile.artworkHeight(for: $0, style: style) + ($0.hideTitle ? 0 : captionChrome) }
++            .map { FolderTile.artworkHeight(for: $0, style: style) + ($0.hideTitle || KhanFliXStyle.isOn ? 0 : captionChrome) }
+             .max() ?? style.height
+         return maxTileHeight + cardTopReach + cardBottomReach
+     }
+@@ -226,7 +226,7 @@ struct CollectionRowView: View {
+         let cardBottomReach = Theme.Size.heroPinnedRowBottomReach
+         let captionChrome = Theme.Spacing.sm + Self.folderCaptionHeight
+         let maxTileHeight = collection.folders
+-            .map { FolderTile.artworkHeight(for: $0, style: style) + ($0.hideTitle ? 0 : captionChrome) }
++            .map { FolderTile.artworkHeight(for: $0, style: style) + ($0.hideTitle || KhanFliXStyle.isOn ? 0 : captionChrome) }
+             .max() ?? style.height
+         let shelfMinHeight = maxTileHeight + cardTopReach + cardBottomReach
+         return shelfMinHeight + Theme.Spacing.lg + Theme.Spacing.sm
+@@ -682,6 +682,8 @@ struct FolderTile: View {
+     /// still loading, and load failure all render the text, so all three keep the chrome.
+     static func rendersTextCaption(for folder: CollectionFolder) -> Bool {
+         guard !folder.hideTitle else { return false }
++        // KhanFliX: KhanFliX Style writes the name on the picture instead.
++        guard !KhanFliXStyle.isOn else { return false }
+         guard let url = titleLogoURL(for: folder) else { return true }
+         return ArtworkStore.cached(url) == nil
+     }
+@@ -743,6 +745,8 @@ struct FolderTile: View {
+         let hasFolderBackdrop = !(folderBackdrop?.isEmpty ?? true)
+         let hasCollectionBackdrop = !(collectionBackdrop?.isEmpty ?? true)
+         let hasEmoji = !(emoji?.isEmpty ?? true)
++        // KhanFliX: KhanFliX Style shows the folder's backdrop, else its first title's picture.
++        if KhanFliXStyle.isOn { return hasFolderBackdrop ? folderBackdrop : fallbackCoverUrl }
+         return hasOwnCover ? ownCover
+             : hasFolderBackdrop ? folderBackdrop
+             : hasEmoji ? nil
+@@ -795,7 +799,15 @@ struct FolderTile: View {
+                 // CachedAsyncImage, and — worse — a full AnimatedGifImage teardown that freed the
+                 // expanded GIF frame array on the main thread). That teardown/rebuild, not the
+                 // animation, is the 700–830 ms per-step main-thread hang the tester measured.
+-                if let cover, !cover.isEmpty {
++                if KhanFliXStyle.isOn {
++                    // KhanFliX: the iPhone's KhanFliX Style folder face (KhanFliXStyle.swift).
++                    KhanFliXFolderFace(
++                        title: folder.title,
++                        picture: hasFolderBackdrop ? folderBackdrop : fallbackCoverUrl,
++                        width: tileWidth,
++                        height: tileHeight
++                    )
++                } else if let cover, !cover.isEmpty {
+                     // beta.19-rc1 verdict (I1, BUG-134): decoded for the tile's drawn size (points ×
+                     // displayScale) instead of the old fixed 1920 px cap. The tile's own width
+                     // (`tileWidth`: 16:9 for a landscape folder), not the row's poster width, so a
+@@ -830,7 +842,7 @@ struct FolderTile: View {
+                 // .leading)`). Sits BELOW the focus GIF in z-order (added first here, so the
+                 // GIF layer below draws over it) — mirrors mobile's own logo-under-motion
+                 // layering and the tile's existing "GIF over cover" order.
+-                if let logoImage = titleLogoImage {
++                if !KhanFliXStyle.isOn, let logoImage = titleLogoImage {
+                     Image(uiImage: logoImage)
+                         .resizable()
+                         .aspectRatio(contentMode: .fit)
+@@ -845,7 +857,7 @@ struct FolderTile: View {
+                         .accessibilityLabel(folder.title)
+                 }
+ 
+-                if folder.focusGifEnabled, let gifUrl, !gifUrl.isEmpty {
++                if !KhanFliXStyle.isOn, folder.focusGifEnabled, let gifUrl, !gifUrl.isEmpty {
+                     // Also mounted persistently, layered OVER the cover. Focus no longer changes
+                     // view identity: it flips `isAnimating`, which starts/stops the UIImageView and
+                     // cross-fades the GIF's opacity (AnimatedGifImage owns that fade — only it
+@@ -867,7 +879,15 @@ struct FolderTile: View {
+                 }
+             }
+             .frame(width: tileWidth, height: tileHeight)
+-            .clipShape(RoundedRectangle(cornerRadius: style.cornerRadius))
++            .clipShape(RoundedRectangle(cornerRadius: KhanFliXStyle.isOn ? 6 : style.cornerRadius))
++            // KhanFliX: KhanFliX Style's thin gold edge on folder tiles.
++            .overlay {
++                if KhanFliXStyle.isOn {
++                    RoundedRectangle(cornerRadius: 6)
++                        .strokeBorder(KhanFliXStyle.goldColor.opacity(0.28), lineWidth: 1.5)
++                        .allowsHitTesting(false)
++                }
++            }
+             // BUG-105 (u/mrStevenx3, 2026-09-10: "depth effect does not apply to images in
+             // collections"): this tile never carried the card-depth rail every PosterCard /
+             // LandscapeCard / SagaCard wears. Attached BEFORE the ring-band `.scaleEffect` below so
+@@ -973,13 +993,15 @@ struct FolderTile: View {
+                 // Recompute from scratch each (re)run: a folder that GAINED a real cover or an
+                 // emoji must drop a previously resolved fallback rather than keep rendering it.
+                 fallbackCoverUrl = nil
++                // KhanFliX: KhanFliX Style needs the first title's picture unless the folder has a backdrop.
++                let khanflixStyle = KhanFliXStyle.isOn
+                 // Trimmed like the render path above — whitespace-only values are "absent".
+-                guard folder.coverImageUrl?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true else { return }
+-                guard folder.coverEmoji?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true else { return }
++                guard khanflixStyle || folder.coverImageUrl?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true else { return }
++                guard khanflixStyle || folder.coverEmoji?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true else { return }
+                 // BUG-38 re-specification: a configured backdrop (folder- or collection-level)
+                 // renders instead of the resolved fallback, so don't spend the resolution.
+                 guard folder.heroBackdropUrl?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true else { return }
+-                guard collectionBackdropUrl?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true else { return }
++                guard khanflixStyle || collectionBackdropUrl?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true else { return }
+                 let resolved = await withCheckedContinuation { (continuation: CheckedContinuation<String?, Never>) in
+                     FolderCoverResolver.shared.fallbackCoverUrl(folder: folder) { url, _ in
+                         continuation.resume(returning: url)
+@@ -1016,7 +1038,7 @@ struct FolderTile: View {
+ 
+             // BUG-38: the logo overlay replaces this plain-text name once it loads — the text
+             // stays as the fallback (no logo URL, load failure, or still loading).
+-            if !folder.hideTitle && titleLogoImage == nil {
++            if !folder.hideTitle && titleLogoImage == nil && !KhanFliXStyle.isOn {
+                 Text(folder.title)
+                     .font(Theme.Font.cardTitle)
+                     .foregroundStyle(isFocused ? Theme.Palette.textPrimary : Theme.Palette.textSecondary)
 diff --git a/iosApp/NuvioTV/Screens/DetailView.swift b/iosApp/NuvioTV/Screens/DetailView.swift
 index fb1ce4f..a908313 100644
 --- a/iosApp/NuvioTV/Screens/DetailView.swift
@@ -188,13 +362,15 @@ index 677c70a..4707526 100644
              SearchPerfProbe.fired(query: trimmed)
              #endif
 diff --git a/iosApp/NuvioTV/Screens/Settings/HomeScreenSettingsPane.swift b/iosApp/NuvioTV/Screens/Settings/HomeScreenSettingsPane.swift
-index aa1e970..f7317ba 100644
+index aa1e970..25059f8 100644
 --- a/iosApp/NuvioTV/Screens/Settings/HomeScreenSettingsPane.swift
 +++ b/iosApp/NuvioTV/Screens/Settings/HomeScreenSettingsPane.swift
-@@ -35,6 +35,14 @@ struct HomeScreenSettingsPane: View {
+@@ -35,6 +35,16 @@ struct HomeScreenSettingsPane: View {
      @AppStorage(HomeLayout.defaultsKey) private var homeLayoutRaw = HomeLayout.defaultValue.rawValue
      /// KhanFliX: the Top 10 rows switch (KhanFliXHomeExtras).
      @AppStorage(KhanFliXHomeExtras.topRowsSwitchKey) private var khanflixTopRows = true
++    // KhanFliX: KhanFliX Style (KhanFliXStyle.swift), on by default.
++    @AppStorage(KhanFliXStyle.switchKey) private var khanflixStyle = true
 +    /// KhanFliX: the New Episodes row switch (KhanFliXHomeExtras).
 +    @AppStorage(KhanFliXHomeExtras.newEpisodesSwitchKey) private var khanflixNewEpisodes = true
 +    /// KhanFliX: the Coming Soon row switch (KhanFliXHomeExtras).
@@ -206,7 +382,29 @@ index aa1e970..f7317ba 100644
      /// FEAT-71 (Steven, rc4 verdict 2026-10-16): the Stage folder page's Rows / Grid choice, moved out
      /// of the folder page's Edit band into Settings (`FolderLayoutDefault`, device-local). Stored as
      /// the enum itself (`String` raw value), so the picker binds to it directly; an unset or unknown
-@@ -333,6 +341,63 @@ struct HomeScreenSettingsPane: View {
+@@ -318,6 +328,21 @@ struct HomeScreenSettingsPane: View {
+                     descriptionID: .homeHideUnreleased
+                 )
+ 
++                // KhanFliX: the iPhone app's look — indigo, gold and violet, picture folders.
++                SettingsToggleRow(
++                    title: String(localized: "KhanFliX Style"),
++                    subtitle: khanflixStyle
++                        ? String(localized: "midnight indigo with gold and violet, folders show a picture with their name, like KhanFliX on iPhone")
++                        : String(localized: "your theme from Appearance decides the colours"),
++                    isOn: Binding(
++                        get: { khanflixStyle },
++                        set: { newValue in
++                            KhanFliXStyle.switchChanged(to: newValue)
++                            khanflixStyle = newValue
++                        }
++                    )
++                )
++
+                 // KhanFliX: Top 10 rows at the head of Home.
+                 SettingsToggleRow(
+                     title: String(localized: "Top 10 Rows"),
+@@ -333,6 +358,63 @@ struct HomeScreenSettingsPane: View {
                      )
                  )
  
@@ -325,6 +523,35 @@ index 62e6e17..ec0d0e5 100644
              guard !playable.isEmpty else { return nil }
              if let old = previous[group.addonId], old.display == display,
                 old.addonName == group.addonName, old.streams == playable {
+diff --git a/shared/src/commonMain/kotlin/com/nuvio/app/features/collection/FolderCoverResolver.kt b/shared/src/commonMain/kotlin/com/nuvio/app/features/collection/FolderCoverResolver.kt
+index 920d5bc..582d34b 100644
+--- a/shared/src/commonMain/kotlin/com/nuvio/app/features/collection/FolderCoverResolver.kt
++++ b/shared/src/commonMain/kotlin/com/nuvio/app/features/collection/FolderCoverResolver.kt
+@@ -85,7 +85,8 @@ object FolderCoverResolver {
+         }
+         val tmdb = TmdbSettingsRepository.snapshot()
+         val tmdbBit = tmdb.language
+-        return "${ProfileRepository.activeProfileId}::${folder.id}::$signature::$tmdbBit"
++        val pictureBit = if (com.nuvio.app.khanflix.home.KhanFliXFolderStyle.preferBackdrop) "wide" else "poster"
++        return "${ProfileRepository.activeProfileId}::${folder.id}::$signature::$tmdbBit::$pictureBit"
+     }
+ 
+     private class Resolution(val url: String?, val cacheable: Boolean)
+@@ -153,8 +154,12 @@ object FolderCoverResolver {
+                 }
+                 continue
+             }
+-            val url = preview.poster?.takeIf { it.isNotBlank() }
+-                ?: preview.banner?.takeIf { it.isNotBlank() }
++            // KhanFliX: KhanFliX Style folder tiles want the wide picture first, as on iPhone.
++            val url = if (com.nuvio.app.khanflix.home.KhanFliXFolderStyle.preferBackdrop) {
++                preview.banner?.takeIf { it.isNotBlank() } ?: preview.poster?.takeIf { it.isNotBlank() }
++            } else {
++                preview.poster?.takeIf { it.isNotBlank() } ?: preview.banner?.takeIf { it.isNotBlank() }
++            }
+             if (url != null) return Resolution(url, cacheable = true)
+         }
+         return Resolution(url = null, cacheable = !sawUnresolvedAddonCatalog && !sawFailedRequest && !sawEmptyUnlistedCatalog)
 diff --git a/shared/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamFacts.kt b/shared/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamFacts.kt
 index 90adcf0..c6cff41 100644
 --- a/shared/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamFacts.kt
