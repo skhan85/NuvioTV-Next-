@@ -223,7 +223,7 @@ index ee2001a..d67fcca 100644
              }
              return
 diff --git a/iosApp/NuvioTV/Screens/StreamsViewModel.swift b/iosApp/NuvioTV/Screens/StreamsViewModel.swift
-index 62e6e17..8069f71 100644
+index 62e6e17..ec0d0e5 100644
 --- a/iosApp/NuvioTV/Screens/StreamsViewModel.swift
 +++ b/iosApp/NuvioTV/Screens/StreamsViewModel.swift
 @@ -54,7 +54,9 @@ final class StreamsViewModel: ObservableObject {
@@ -245,6 +245,31 @@ index 62e6e17..8069f71 100644
          resetForNewLoad()
  
          StreamBadgeSettingsRepository.shared.ensureLoaded()
+@@ -749,7 +752,8 @@ final class StreamsViewModel: ObservableObject {
+         let next: [Group] = listed.compactMap { entry in
+             let group = entry.group
+             guard filter == nil || group.addonId == filter else { return nil }
+-            let playable = entry.playable
++            // KhanFliX: sources in the picked audio language first (KhanFliXStreamLanguages).
++            let playable = KhanFliXStreamLanguages.shared.boosted(streams: entry.playable)
+             guard !playable.isEmpty else { return nil }
+             if let old = previous[group.addonId], old.display == display,
+                old.addonName == group.addonName, old.streams == playable {
+diff --git a/shared/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamFacts.kt b/shared/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamFacts.kt
+index 90adcf0..c6cff41 100644
+--- a/shared/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamFacts.kt
++++ b/shared/src/commonMain/kotlin/com/nuvio/app/features/streams/StreamFacts.kt
+@@ -75,7 +75,9 @@ object StreamFactsParser {
+             audio = audioLabel(facts.audioTags, facts.audioChannels),
+             sizeBytes = facts.size,
+             cached = if (isDebridCandidate) isCachedDebridLink else null,
+-            languages = (parsedLanguages + flagCodes).distinct(),
++            // KhanFliX: AIOStreams' small-caps language line and multi-audio (KhanFliXStreamLanguages).
++            languages = (parsedLanguages + flagCodes +
++                com.nuvio.app.khanflix.streams.KhanFliXStreamLanguages.extraCodes(stream)).distinct(),
+         )
+     }
+ 
 diff --git a/shared/src/commonMain/kotlin/com/nuvio/app/features/watchprogress/ContinueWatchingNextUp.kt b/shared/src/commonMain/kotlin/com/nuvio/app/features/watchprogress/ContinueWatchingNextUp.kt
 index e29f5ee..fbf3f5d 100644
 --- a/shared/src/commonMain/kotlin/com/nuvio/app/features/watchprogress/ContinueWatchingNextUp.kt

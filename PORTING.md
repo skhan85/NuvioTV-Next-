@@ -37,6 +37,7 @@ grouped by the files it edits. This page tracks where each tweak stands.
 | What's about to play, shown for a moment before the hand-off to Infuse (after Nuvio Arc): "Opening in Infuse · 4K · DV · BluRay REMUX · TrueHD Atmos 7.1 · 14.2 GB" (switch `khanflix_handoff_card`) | same + `KhanFliXHandoffCard.swift`, `KhanFliXStreamSummary.kt` |
 | Speed Report (Settings › Home Screen): launch and profile → Home rows, opening a title, sources listed, Play → Infuse, search results; last 12 of each on this Apple TV. Shared debug logs are off in release builds (warnings and errors stay) | `source-z-khanflix-tweaks.patch` + `KhanFliXSpeed.swift`, `KhanFliXPerf.kt` |
 | Kids rating limit on Search, More Like This and after-play suggestions: titles with a known US rating above G/PG/TV-PG are held back; ones not looked up yet show and are looked up | `next-overlay/.../NextKidsProfile.swift`, `KhanFliXHomeExtras.swift`, `source-z-khanflix-tweaks.patch` (More Like This) |
+| Source languages: AIOStreams' small-caps language line (📣 ᴇɴ • ʜɪ) read, multi/dual audio shown as "Multiple languages"; with an audio language picked in Settings › Playback, sources in it come first in each add-on's list | `KhanFliXStreamLanguages.kt` + `source-z-khanflix-tweaks.patch` |
 | KhanFliX icon, told apart by a gold background and a NEXT tag | `branding/` |
 
 ## Still to port, in order
@@ -44,7 +45,7 @@ grouped by the files it edits. This page tracks where each tweak stands.
 1. Home rows: Coming Soon with Remind Me, language tags on non-English titles.
 2. Like / Not for me, the "Because you liked" row, Play Something.
 3. Netflix Style for Home and the details page, Rate button, Top 10 badge, studio logos.
-4. Sources: Hindi and Multi-audio tags, sources in the profile's audio language first, an episode's links fetched again after 30 minutes; faster search.
+4. Sources: an episode's links fetched again after 30 minutes; faster search.
 5. Release calendar insights, the "What's new" note, the dark launch background.
 
 ## Not ported
