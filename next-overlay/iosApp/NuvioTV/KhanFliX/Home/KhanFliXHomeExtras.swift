@@ -146,6 +146,13 @@ final class KhanFliXHomeExtras: ObservableObject {
     }
 
     func compose(_ built: [HomeRow]) -> [HomeRow] {
+        let rows = composeRows(built)
+        // KhanFliX: Speed Report — the first time Home has rows to show after launch / a profile.
+        KhanFliXSpeed.homeRows(count: rows.count)
+        return rows
+    }
+
+    private func composeRows(_ built: [HomeRow]) -> [HomeRow] {
         let kids = NextKidsProfile.isActiveProfileKids
         refreshTopRowsIfNeeded(kids: kids)
         noteComingSoon(built + comingSoonSections.map { HomeRow.catalog($0) })
