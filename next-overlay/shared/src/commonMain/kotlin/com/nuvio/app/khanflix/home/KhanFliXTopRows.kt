@@ -133,8 +133,10 @@ object KhanFliXTopRows {
                 log.w { "Top 10 fetch failed for ${spec.key}: ${error::class.simpleName}" }
                 null
             } ?: continue
-            val entries = page.results.filter { it.id > 0 && !it.adult }.take(10)
-            val items = entries.mapNotNull { it.toPreview(spec.tmdbType) }
+            val pairs = page.results.filter { it.id > 0 && !it.adult }.take(10)
+                .mapNotNull { entry -> entry.toPreview(spec.tmdbType)?.let { entry to it } }
+            val entries = pairs.map { it.first }
+            val items = pairs.map { it.second }
             if (items.size < 3) continue
             sections += HomeCatalogSection(
                 key = spec.key,
@@ -151,12 +153,29 @@ object KhanFliXTopRows {
                 hasMore = false,
             )
             ids += items.map { it.id }
-            ids += imdbIds(entries, spec.tmdbType)
+            val imdb = imdbIds(entries, spec.tmdbType)
+            ids += imdb.filterNotNull()
+            // Rank labels for the details page ("TOP 10 · #3 in Movies Today").
+            val what = if (spec.tmdbType == "tv") "Shows" else "Movies"
+            val label = if (kids) "Kids $what" else "$what Today"
+            kotlinx.atomicfu.locks.synchronized(rankLock) {
+                items.forEachIndexed { index, item ->
+                    val text = "TOP 10 \u00B7 #${index + 1} in $label"
+                    ranks[item.id] = text
+                    imdb.getOrNull(index)?.let { ranks[it] = text }
+                }
+            }
         }
         return Result(sections, ids)
     }
 
-    private suspend fun imdbIds(entries: List<Entry>, tmdbType: String): List<String> = coroutineScope {
+    private val rankLock = kotlinx.atomicfu.locks.SynchronizedObject()
+    private val ranks = HashMap<String, String>()
+
+    /** "TOP 10 · #3 in Movies Today" for a title in today's Top 10 rows, or null. */
+    fun rankLabel(id: String): String? = kotlinx.atomicfu.locks.synchronized(rankLock) { ranks[id] }
+
+    private suspend fun imdbIds(entries: List<Entry>, tmdbType: String): List<String?> = coroutineScope {
         val gate = Semaphore(4)
         entries.map { entry ->
             async {
@@ -170,7 +189,7 @@ object KhanFliXTopRows {
                     }
                 }
             }
-        }.awaitAll().filterNotNull()
+        }.awaitAll()
     }
 
     private fun Entry.toPreview(tmdbType: String): MetaPreview? {

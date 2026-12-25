@@ -23,7 +23,7 @@ index 3690a0d..abad80a 100644
          LaunchTrace.mark("app_init")  // BUG-26: cold-start attribution zero point
          #endif
 diff --git a/iosApp/NuvioTV/Screens/DetailView.swift b/iosApp/NuvioTV/Screens/DetailView.swift
-index fb1ce4f..b9ba8c3 100644
+index fb1ce4f..a908313 100644
 --- a/iosApp/NuvioTV/Screens/DetailView.swift
 +++ b/iosApp/NuvioTV/Screens/DetailView.swift
 @@ -553,6 +553,8 @@ struct DetailView: View {
@@ -35,7 +35,21 @@ index fb1ce4f..b9ba8c3 100644
      @AppStorage(DetailSettingsKeys.sectionComments) private var sectionComments = true
      @AppStorage(DetailSettingsKeys.sectionAbout) private var sectionAbout = true
      /// C5 (A1.3): the episode shelf's "Hide Episode Spoilers" setting; the Cinematic hero must not
-@@ -2977,6 +2979,29 @@ struct DetailView: View {
+@@ -2646,6 +2648,13 @@ struct DetailView: View {
+ 
+     private var metaLine: some View {
+         HStack(spacing: Theme.Spacing.md + 2) {
++            // KhanFliX: "TOP 10 · #3 in Movies Today" for a title in today's Top 10 rows.
++            if let khanflixRank = KhanFliXTopRows.shared.rankLabel(id: preview.id) {
++                metaChip {
++                    Text(khanflixRank)
++                        .foregroundStyle(Color(red: 0.95, green: 0.25, blue: 0.25))
++                }
++            }
+             if let year = model.meta?.releaseInfo ?? preview.releaseInfo, !year.isEmpty {
+                 metaChip { Text(year) }
+             }
+@@ -2977,6 +2986,29 @@ struct DetailView: View {
              .probeActionHeight("library", $debugActionHeights)
              #endif
  
@@ -65,7 +79,7 @@ index fb1ce4f..b9ba8c3 100644
              // Episode shuffle: series only, and only while the global switch is on. Last in the
              // row so the existing buttons keep their positions. On for this show = the accent on
              // the glyph plus the filled shuffle symbol (W3-17), the same active treatment as
-@@ -3635,7 +3660,8 @@ struct DetailView: View {
+@@ -3635,7 +3667,8 @@ struct DetailView: View {
  
      @ViewBuilder
      private var moreLikeThisRow: some View {
