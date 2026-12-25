@@ -29,11 +29,21 @@ final class KhanFliXHomeExtras: ObservableObject {
 
     /// Bumped whenever the Top 10 rows or the known ratings change; Home rebuilds its rows on it.
     @Published private(set) var revision = 0
-    /// Ids that get a card tag. Published so posters redraw when they change.
-    @Published private(set) var topIds: Set<String> = []
-    @Published private(set) var comingSoonIds: Set<String> = []
+    /// Ids that get a card tag; kept in `KhanFliXCardTags` so posters redraw only when a tag
+    /// changes, not on every Home rebuild.
+    private var topIds: Set<String> {
+        get { KhanFliXCardTags.shared.topIds }
+        set { KhanFliXCardTags.shared.topIds = newValue }
+    }
+    private var comingSoonIds: Set<String> {
+        get { KhanFliXCardTags.shared.comingSoonIds }
+        set { KhanFliXCardTags.shared.comingSoonIds = newValue }
+    }
     /// Shows with an episode out in the last week (the New Episodes row), for the NEW EPISODE tag.
-    @Published private(set) var newEpisodeIds: Set<String> = []
+    private var newEpisodeIds: Set<String> {
+        get { KhanFliXCardTags.shared.newEpisodeIds }
+        set { KhanFliXCardTags.shared.newEpisodeIds = newValue }
+    }
 
     private var newEpisodesSection: HomeCatalogSection?
     private var calendarWatcher: FlowWatcher?
@@ -250,9 +260,17 @@ final class KhanFliXHomeExtras: ObservableObject {
 
 /// KhanFliX NeXt: "TOP 10" / "COMING SOON" tag in a poster's bottom-leading corner. Decoration
 /// only: never focusable, never hit-tested, hidden from VoiceOver.
+@MainActor
+final class KhanFliXCardTags: ObservableObject {
+    static let shared = KhanFliXCardTags()
+    @Published var topIds: Set<String> = []
+    @Published var comingSoonIds: Set<String> = []
+    @Published var newEpisodeIds: Set<String> = []
+}
+
 struct KhanFliXCardTagView: View {
     let itemId: String
-    @ObservedObject private var extras = KhanFliXHomeExtras.shared
+    @ObservedObject private var extras = KhanFliXCardTags.shared
 
     var body: some View {
         if let label = tag {

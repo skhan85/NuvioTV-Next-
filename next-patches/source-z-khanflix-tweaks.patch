@@ -1,3 +1,50 @@
+diff --git a/iosApp/NuvioTV/ContentView.swift b/iosApp/NuvioTV/ContentView.swift
+index 37febcc..81f03d6 100644
+--- a/iosApp/NuvioTV/ContentView.swift
++++ b/iosApp/NuvioTV/ContentView.swift
+@@ -367,6 +367,7 @@ struct ContentView: View {
+         // Top Shelf snapshot mirrors the active profile's continue watching; only meaningful
+         // once a profile is entered (data is profile-scoped).
+         .onChange(of: entered) { _, isEntered in
++            if isEntered { KhanFliXSpeed.profileEntered() }  // KhanFliX: Speed Report
+             identity.isEntered = isEntered && auth.gate == .main
+             if isEntered {
+                 if let url = pendingDeepLinkURL {
+diff --git a/iosApp/NuvioTV/NuvioTVApp.swift b/iosApp/NuvioTV/NuvioTVApp.swift
+index 3690a0d..abad80a 100644
+--- a/iosApp/NuvioTV/NuvioTVApp.swift
++++ b/iosApp/NuvioTV/NuvioTVApp.swift
+@@ -55,6 +55,7 @@ enum AppFontRegistrar {
+ @main
+ struct NuvioTVApp: App {
+     init() {
++        KhanFliXSpeed.appStarted()  // KhanFliX: Speed Report zero point; quiets shared debug logs
+         #if DEBUG
+         LaunchTrace.mark("app_init")  // BUG-26: cold-start attribution zero point
+         #endif
+diff --git a/iosApp/NuvioTV/Screens/DetailViewModel.swift b/iosApp/NuvioTV/Screens/DetailViewModel.swift
+index 1084704..3dce042 100644
+--- a/iosApp/NuvioTV/Screens/DetailViewModel.swift
++++ b/iosApp/NuvioTV/Screens/DetailViewModel.swift
+@@ -22,7 +22,9 @@ enum DetailMetaAdoption {
+ /// action buttons stay in sync after a toggle (persisted per-profile via the Phase 0 seams).
+ @MainActor
+ final class DetailViewModel: ObservableObject {
+-    @Published private(set) var meta: MetaDetails?
++    @Published private(set) var meta: MetaDetails? {
++        didSet { if meta != nil { KhanFliXSpeed.detailFilled() } }  // KhanFliX: Speed Report
++    }
+     @Published private(set) var isLoading: Bool = false
+     @Published private(set) var errorMessage: String?
+     /// O1b review round 2 (2b-3): the title's watched state and the ref its toggle writes for, from one
+@@ -193,6 +195,7 @@ final class DetailViewModel: ObservableObject {
+ 
+     func start() {
+         guard detailWatcher == nil else { return }
++        if meta == nil { KhanFliXSpeed.detailOpened() }  // KhanFliX: Speed Report
+         Self.currentOwner = ownerToken
+ 
+         detailWatcher = FlowWatcherKt.watch(MetaDetailsRepository.shared.uiState) { [weak self] emitted in
 diff --git a/iosApp/NuvioTV/Screens/Home/StageCopy.swift b/iosApp/NuvioTV/Screens/Home/StageCopy.swift
 index b6ab9c3..3ef9636 100644
 --- a/iosApp/NuvioTV/Screens/Home/StageCopy.swift
@@ -50,11 +97,34 @@ index 8ce2e56..f6c8078 100644
          if ContinueWatchingMark.mustPublish(entriesChanged: next != continueWatching, mark: continueWatchingMark, published: publishedMark) {
              continueWatching = next
              publishedMark = continueWatchingMark
+diff --git a/iosApp/NuvioTV/Screens/SearchViewModel.swift b/iosApp/NuvioTV/Screens/SearchViewModel.swift
+index 677c70a..4707526 100644
+--- a/iosApp/NuvioTV/Screens/SearchViewModel.swift
++++ b/iosApp/NuvioTV/Screens/SearchViewModel.swift
+@@ -54,7 +54,9 @@ final class SearchViewModel: ObservableObject {
+     /// The result rows for `rowsMode`, as the hold lets them through: grouped mode has one row per
+     /// media type (key `search.group.type:<type>`, title "Movies · 12", no See All); per-add-on
+     /// mode has the repository's sections. The Top result is NOT one of these rows.
+-    @Published private(set) var rows: [HomeCatalogSection] = []
++    @Published private(set) var rows: [HomeCatalogSection] = [] {
++        didSet { KhanFliXSpeed.searchRows(count: rows.count) }  // KhanFliX: Speed Report
++    }
+     /// `type:id` (Kotlin `MetaPreview.stableKey()`) → the add-on names that returned that title,
+     /// metadata add-ons first. Grouped mode only (empty per add-on). Read via `foundInCaption`.
+     @Published private(set) var foundIn: [String: [String]] = [:]
+@@ -505,6 +507,7 @@ final class SearchViewModel: ObservableObject {
+             try? await Task.sleep(nanoseconds: Self.debounceNanoseconds)
+             guard !Task.isCancelled, let self else { return }
+             self.pendingQuery = nil
++            KhanFliXSpeed.searchFired()  // KhanFliX: Speed Report
+             #if DEBUG
+             SearchPerfProbe.fired(query: trimmed)
+             #endif
 diff --git a/iosApp/NuvioTV/Screens/Settings/HomeScreenSettingsPane.swift b/iosApp/NuvioTV/Screens/Settings/HomeScreenSettingsPane.swift
-index aa1e970..5b64c7c 100644
+index aa1e970..ae22e54 100644
 --- a/iosApp/NuvioTV/Screens/Settings/HomeScreenSettingsPane.swift
 +++ b/iosApp/NuvioTV/Screens/Settings/HomeScreenSettingsPane.swift
-@@ -35,6 +35,10 @@ struct HomeScreenSettingsPane: View {
+@@ -35,6 +35,12 @@ struct HomeScreenSettingsPane: View {
      @AppStorage(HomeLayout.defaultsKey) private var homeLayoutRaw = HomeLayout.defaultValue.rawValue
      /// KhanFliX: the Top 10 rows switch (KhanFliXHomeExtras).
      @AppStorage(KhanFliXHomeExtras.topRowsSwitchKey) private var khanflixTopRows = true
@@ -62,10 +132,12 @@ index aa1e970..5b64c7c 100644
 +    @AppStorage(KhanFliXHomeExtras.newEpisodesSwitchKey) private var khanflixNewEpisodes = true
 +    /// KhanFliX: the Continue Watching tidy switch (KhanFliXContinueWatching).
 +    @AppStorage("khanflix_cw_tidy") private var khanflixTidyContinueWatching = true
++    /// KhanFliX: bumped by Reset Speed Report so the rows redraw.
++    @State private var khanflixSpeedResets = 0
      /// FEAT-71 (Steven, rc4 verdict 2026-10-16): the Stage folder page's Rows / Grid choice, moved out
      /// of the folder page's Edit band into Settings (`FolderLayoutDefault`, device-local). Stored as
      /// the enum itself (`String` raw value), so the picker binds to it directly; an unset or unknown
-@@ -333,6 +337,30 @@ struct HomeScreenSettingsPane: View {
+@@ -333,6 +339,48 @@ struct HomeScreenSettingsPane: View {
                      )
                  )
  
@@ -93,11 +165,29 @@ index aa1e970..5b64c7c 100644
 +                    isOn: $khanflixTidyContinueWatching
 +                )
 +
++                // KhanFliX: Speed Report (KhanFliXSpeed), the same waits the main KhanFliX TV
++                // app's report times, read on this Apple TV.
++                ForEach(KhanFliXSpeed.Kind.allCases, id: \.self) { kind in
++                    SettingsValueRow(
++                        title: kind.rawValue,
++                        value: KhanFliXSpeed.summary(kind),
++                        focusable: true
++                    )
++                }
++                SettingsActionRow(
++                    title: String(localized: "Reset Speed Report"),
++                    subtitle: String(localized: "start timing afresh, after an update")
++                ) {
++                    KhanFliXSpeed.reset()
++                    khanflixSpeedResets &+= 1
++                }
++                .id(khanflixSpeedResets)
++
                  // Add-ons hub C, H4 (D3): the catalog list moved to the Add-ons hub; the page is the
                  // same `CatalogOrderView`, pushed from here.
                  SettingsLinkRow(
 diff --git a/iosApp/NuvioTV/Screens/StreamPickerView.swift b/iosApp/NuvioTV/Screens/StreamPickerView.swift
-index ee2001a..ee2c5bd 100644
+index ee2001a..d67fcca 100644
 --- a/iosApp/NuvioTV/Screens/StreamPickerView.swift
 +++ b/iosApp/NuvioTV/Screens/StreamPickerView.swift
 @@ -1839,6 +1839,8 @@ struct StreamPickerView: View {
@@ -109,14 +199,38 @@ index ee2001a..ee2c5bd 100644
              // BUG-174: handed off — the picker leaves (manual picks too); Back from the external
              // player returns to the page that opened it.
              closePicker()
-@@ -1850,6 +1852,7 @@ struct StreamPickerView: View {
+@@ -1850,6 +1852,8 @@ struct StreamPickerView: View {
              // W5 (G1): a second `Start` check at the end of the 100 ms wait, immediately before
              // `open`; a refusal opens nothing and cancels only this launch's session.
              Task { @MainActor in
++                KhanFliXSpeed.handedOff()  // KhanFliX: Speed Report (before the card's own pause)
 +                if khanflixHold { try? await Task.sleep(for: .milliseconds(KhanFliXHandoffCard.holdMs)) }
                  await ExternalLaunch.runLive(url: url, provenance: provenance, sessionId: sessionId, effects: effects)
              }
              return
+diff --git a/iosApp/NuvioTV/Screens/StreamsViewModel.swift b/iosApp/NuvioTV/Screens/StreamsViewModel.swift
+index 62e6e17..8069f71 100644
+--- a/iosApp/NuvioTV/Screens/StreamsViewModel.swift
++++ b/iosApp/NuvioTV/Screens/StreamsViewModel.swift
+@@ -54,7 +54,9 @@ final class StreamsViewModel: ObservableObject {
+         }
+     }
+ 
+-    @Published private(set) var groups: [Group] = []
++    @Published private(set) var groups: [Group] = [] {
++        didSet { KhanFliXSpeed.sourcesListed(count: groups.count) }  // KhanFliX: Speed Report
++    }
+     @Published private(set) var isLoading: Bool = false
+     @Published private(set) var emptyReason: String?
+     /// Secondary guidance line for `emptyReason` — where to go fix it (e.g. which Settings
+@@ -280,6 +282,7 @@ final class StreamsViewModel: ObservableObject {
+     /// (`manualSelection: false`); the picker passes false only while first-play auto mode is armed.
+     func start(forceManual: Bool = true) {
+         guard watcher == nil else { return }
++        KhanFliXSpeed.sourcesOpened()  // KhanFliX: Speed Report
+         resetForNewLoad()
+ 
+         StreamBadgeSettingsRepository.shared.ensureLoaded()
 diff --git a/shared/src/commonMain/kotlin/com/nuvio/app/features/watchprogress/ContinueWatchingNextUp.kt b/shared/src/commonMain/kotlin/com/nuvio/app/features/watchprogress/ContinueWatchingNextUp.kt
 index e29f5ee..fbf3f5d 100644
 --- a/shared/src/commonMain/kotlin/com/nuvio/app/features/watchprogress/ContinueWatchingNextUp.kt
