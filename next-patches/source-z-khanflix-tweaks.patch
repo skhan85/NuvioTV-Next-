@@ -488,6 +488,32 @@ index 8ce2e56..f6c8078 100644
          if ContinueWatchingMark.mustPublish(entriesChanged: next != continueWatching, mark: continueWatchingMark, published: publishedMark) {
              continueWatching = next
              publishedMark = continueWatchingMark
+diff --git a/iosApp/NuvioTV/Screens/Identity/IdentityModel.swift b/iosApp/NuvioTV/Screens/Identity/IdentityModel.swift
+index b7755be..6dab8fc 100644
+--- a/iosApp/NuvioTV/Screens/Identity/IdentityModel.swift
++++ b/iosApp/NuvioTV/Screens/Identity/IdentityModel.swift
+@@ -170,6 +170,21 @@ final class IdentityModel: ObservableObject {
+         }
+     }
+ 
++    /// KhanFliX: the switching cover has been up far longer than any profile switch takes and is
++    /// holding the remote (Saad's Apple TV: the picker on screen, nothing moving). Put input back:
++    /// drop the local select flag and take the cover down, and note what kept it up so the next
++    /// report says why. Called by `NextFocusRescue` after 15 seconds of cover.
++    func khanflixReleaseStuckCover() {
++        let transitioning = state?.transitioning == true
++        let kind = state?.kind.map { "\($0)" } ?? "none"
++        NextBreadcrumbs.note("cover stuck \(coverKind.map { "\($0)" } ?? "none"): select \(localSelectInFlight), transitioning \(transitioning) (\(kind)); released")
++        localSelectInFlight = false
++        guard coverKind != nil else { return }
++        coverKind = nil
++        coveredKind = nil
++        cover.hide()
++    }
++
+     // MARK: - Teardown acknowledgement (4.6, revision 8)
+ 
+     func surfaceAppeared(_ surface: IdentityTeardownSurface) {
 diff --git a/iosApp/NuvioTV/Screens/SearchViewModel.swift b/iosApp/NuvioTV/Screens/SearchViewModel.swift
 index 677c70a..4707526 100644
 --- a/iosApp/NuvioTV/Screens/SearchViewModel.swift

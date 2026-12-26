@@ -56,6 +56,11 @@ final class NextFocusRescue {
     private var pickerVisible = false
     private static let rescueWindow: TimeInterval = 20
     private var coverWatch: AnyCancellable?
+    /// When the switching cover went up (nil while it is down), and how often it had to be
+    /// taken down because it stayed up (it holds the remote while it is up).
+    private var coverUpSince: Date?
+    private(set) var coverReleases = 0
+    private static let coverLimit: TimeInterval = 15
     private nonisolated(unsafe) var lastMainAnswer = Date()
     private nonisolated(unsafe) var hangSaved = false
 
@@ -140,6 +145,7 @@ final class NextFocusRescue {
         if key !== main { parts.append(IdentityModel.shared.coverVisible ? "cover up" : "input elsewhere") }
         if IdentityModel.shared.coverVisible != IdentityCoverWindow.shared.isVisible { parts.append("cover mismatch") }
         parts.append("fixes \(rescues)")
+        if coverReleases > 0 { parts.append("covers freed \(coverReleases)") }
         return parts.joined(separator: " · ")
     }
 
@@ -152,7 +158,25 @@ final class NextFocusRescue {
     private func tick() {
         let now = Date()
         lastMainAnswer = now
-        if IdentityModel.shared.coverVisible { coverLastSeen = now }
+        if IdentityModel.shared.coverVisible {
+            coverLastSeen = now
+            // A switch takes a few seconds; a cover still up after 15 is stuck and holds the remote.
+            let since = coverUpSince ?? now
+            coverUpSince = since
+            if now.timeIntervalSince(since) > Self.coverLimit, UIApplication.shared.applicationState == .active {
+                coverReleases += 1
+                coverUpSince = nil
+                IdentityModel.shared.khanflixReleaseStuckCover()
+                if let main = IdentityCoverWindow.mainWindow() {
+                    main.makeKeyAndVisible()
+                    IdentityCoverWindow.restoreFocus(in: main)
+                }
+                NotificationCenter.default.post(name: .nextRefocusPicker, object: nil)
+                return
+            }
+        } else {
+            coverUpSince = nil
+        }
         guard UIApplication.shared.applicationState == .active,
               !IdentityModel.shared.coverVisible,
               (pickerVisible || now.timeIntervalSince(coverLastSeen) < Self.rescueWindow),
