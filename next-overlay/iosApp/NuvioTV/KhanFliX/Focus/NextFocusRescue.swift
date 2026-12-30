@@ -167,6 +167,13 @@ final class NextFocusRescue {
                 coverReleases += 1
                 coverUpSince = nil
                 IdentityModel.shared.khanflixReleaseStuckCover()
+                // Keep what the switch was doing when it stuck, for the picker's report box (the
+                // same box as the hang report), so the cause can be found from one photo.
+                let steps = NextBreadcrumbs.recent.joined(separator: " › ")
+                UserDefaults.standard.set(
+                    "A profile switch got stuck and was freed after \(Int(Self.coverLimit)) s. Steps: \(steps)",
+                    forKey: Self.hangReportKey
+                )
                 if let main = IdentityCoverWindow.mainWindow() {
                     main.makeKeyAndVisible()
                     IdentityCoverWindow.restoreFocus(in: main)
