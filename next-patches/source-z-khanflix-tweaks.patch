@@ -189,8 +189,8 @@ index abda05b..971e1ba 100644
          let hasFolderBackdrop = !(folderBackdrop?.isEmpty ?? true)
          let hasCollectionBackdrop = !(collectionBackdrop?.isEmpty ?? true)
          let hasEmoji = !(emoji?.isEmpty ?? true)
-+        // KhanFliX: KhanFliX Style shows the folder's backdrop, else its first title's picture.
-+        if KhanFliXStyle.isOn { return hasFolderBackdrop ? folderBackdrop : fallbackCoverUrl }
++        // KhanFliX: KhanFliX Style shows the folder's backdrop, else its own cover, else its first title's picture.
++        if KhanFliXStyle.isOn { return hasFolderBackdrop ? folderBackdrop : hasOwnCover ? ownCover : fallbackCoverUrl }
          return hasOwnCover ? ownCover
              : hasFolderBackdrop ? folderBackdrop
              : hasEmoji ? nil
@@ -203,7 +203,7 @@ index abda05b..971e1ba 100644
 +                    // KhanFliX: the iPhone's KhanFliX Style folder face (KhanFliXStyle.swift).
 +                    KhanFliXFolderFace(
 +                        title: folder.title,
-+                        picture: hasFolderBackdrop ? folderBackdrop : fallbackCoverUrl,
++                        picture: hasFolderBackdrop ? folderBackdrop : hasOwnCover ? ownCover : fallbackCoverUrl,
 +                        width: tileWidth,
 +                        height: tileHeight
 +                    )

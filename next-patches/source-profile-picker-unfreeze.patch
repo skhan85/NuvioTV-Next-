@@ -132,7 +132,7 @@ index a1d6faa..92f65c1 100644
 +            NextFocusRescue.shared.setPickerVisible(false)
          }
 +        // Fork (KhanFliX NeXt): the rescue found the remote stranded; reset focus onto a tile.
-+        .onReceive(NotificationCenter.default.publisher(for: .nextRefocusPicker)) { _ in forceRefocus() }
++        .onReceive(NotificationCenter.default.publisher(for: .nextRefocusPicker)) { _ in forceRefocus(); if let report = NextFocusRescue.takeHangReport() { hangReport = report } }
          // 9f: the one evaluation key (target and its revision, list, account, identity, blocking, pad).
          .onChange(of: pinPromptInputs) { _, _ in evaluatePinPrompt() }
 +        // Fork (KhanFliX NeXt): every time the switching cover goes away over the picker, give the

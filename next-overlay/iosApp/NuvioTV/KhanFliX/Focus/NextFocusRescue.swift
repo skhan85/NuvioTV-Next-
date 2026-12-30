@@ -142,7 +142,11 @@ final class NextFocusRescue {
         guard let main = IdentityCoverWindow.mainWindow() else { return "NeXt check \(clock) · no window" }
         let key = IdentityCoverWindow.activeScene()?.keyWindow
         var parts = ["NeXt check \(clock)", "focus \(Self.focusPlace(in: main).words)"]
-        if key !== main { parts.append(IdentityModel.shared.coverVisible ? "cover up" : "input elsewhere") }
+        if key !== main {
+            // How long the cover has been up, so a photo shows whether the 15 s rescue is due.
+            let age = coverUpSince.map { " \(Int(date.timeIntervalSince($0)))s" } ?? ""
+            parts.append(IdentityModel.shared.coverVisible ? "cover up\(age)" : "input elsewhere")
+        }
         if IdentityModel.shared.coverVisible != IdentityCoverWindow.shared.isVisible { parts.append("cover mismatch") }
         parts.append("fixes \(rescues)")
         if coverReleases > 0 { parts.append("covers freed \(coverReleases)") }
