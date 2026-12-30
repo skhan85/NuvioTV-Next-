@@ -4,9 +4,13 @@ name: KhanFliX NeXt Release
 # (tvos-shared-extraction) with a distinct display name and bundle ID so it can be
 # installed side-by-side with the bobsupra-based KhanFliX app via atvloadly.
 #
-# Manual trigger only (workflow_dispatch) during prototyping to conserve macOS runner minutes.
+# Runs once a day (00:47 Toronto, so atvloadly's 3-6 AM install window picks it up) and by
+# hand. A scheduled run only builds when upstream or the fork changed since the last release,
+# so it costs at most one Mac build a day.
 
 on:
+  schedule:
+    - cron: "47 5 * * *"
   workflow_dispatch:
     inputs:
       force:
@@ -88,10 +92,13 @@ jobs:
           echo "source_sha=${source_sha}" >> "$GITHUB_OUTPUT"
           echo "outer_sha=${outer_sha}" >> "$GITHUB_OUTPUT"
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
-          if [[ "${GITHUB_REF_NAME}" == "main" ]] \
-             && gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1 \
+          # The tag's build number changes every run, so look for any release with this
+          # upstream commit and fork hash instead of the exact tag.
+          same_build="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq '.[].tag_name' | grep -E "\.$(git -C src rev-parse --short=7 HEAD)\.${fork_hash}\$" | head -n1 || true)"
+          if [[ "${GITHUB_REF_NAME}" == "main" && -n "${same_build}" ]] \
              && [[ "${{ inputs.force }}" != "true" ]]; then
-            echo "Release ${tag} already exists; nothing to do."
+            echo "Release ${same_build} already has this upstream commit and fork; nothing to do."
             echo "build=false" >> "$GITHUB_OUTPUT"
           else
             echo "build=true" >> "$GITHUB_OUTPUT"
