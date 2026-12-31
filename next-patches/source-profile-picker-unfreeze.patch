@@ -224,7 +224,7 @@ index a1d6faa..92f65c1 100644
      private func profileTile<Content: View>(
          name: String,
          isPrimary: Bool = false,
-@@ -767,3 +896,32 @@ private struct FocusRingCircle: ViewModifier {
+@@ -767,3 +896,33 @@ private struct FocusRingCircle: ViewModifier {
          content
      }
  }
