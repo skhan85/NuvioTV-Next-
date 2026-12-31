@@ -1,0 +1,46 @@
+name: Patch Check
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "next-patches/**"
+      - "next-overlay/**"
+  pull_request:
+    paths:
+      - "next-patches/**"
+      - "next-overlay/**"
+
+jobs:
+  check-patches:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          path: fork
+
+      - name: Checkout upstream source
+        uses: actions/checkout@v4
+        with:
+          repository: youngchris29-art/NuvioMobile
+          ref: tvos-shared-extraction
+          path: src
+
+      - name: Verify overlay and source patches apply cleanly
+        working-directory: src
+        run: |
+          overlay="${GITHUB_WORKSPACE}/fork/next-overlay"
+          while IFS= read -r file; do
+            rel="${file#"${overlay}"/}"
+            if [[ -e "${rel}" ]]; then
+              echo "::error::next-overlay would overwrite ${rel}"
+              exit 1
+            fi
+            mkdir -p "$(dirname "${rel}")"
+            cp "${file}" "${rel}"
+          done < <(find "${overlay}" -type f | sort)
+          for patch in "${GITHUB_WORKSPACE}"/fork/next-patches/source-*.patch; do
+            echo "Checking $(basename "${patch}")..."
+            git apply --verbose "${patch}"
+          done
