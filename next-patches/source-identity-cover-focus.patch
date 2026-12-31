@@ -27,19 +27,16 @@ index 24dea8d..c0ca08a 100644
          window?.isHidden = false
          // Key, so remote presses go to the cover (Menu and Select do nothing there).
          window?.makeKeyAndVisible()
-@@ -38,17 +45,55 @@ final class IdentityCoverWindow: IdentityCoverPresenting {
+@@ -38,17 +45,52 @@ final class IdentityCoverWindow: IdentityCoverPresenting {
      func hide() {
          guard let window, !window.isHidden else { return }
          window.isHidden = true
 -        Self.mainWindow(excluding: window)?.makeKey()
 +        let main = Self.mainWindow(excluding: window)
 +        main?.makeKeyAndVisible()
-+        // Fork (KhanFliX NeXt): drop the cover window entirely (the next show builds a new one),
-+        // so a hidden window can never keep key status or the focus system's attention and leave
-+        // the remote talking to nothing. NextFocusRescue checks the same thing every second.
-+        window.rootViewController = nil
-+        self.window = nil
-+        self.host = nil
++        // Fork (KhanFliX NeXt): keep `window` and `host` alive (upstream style) rather than
++        // tearing down `rootViewController` on every switch; recreating UIWindow + UIHostingController
++        // on tvOS can leave the next cover unrendered while still holding keyWindow/focus.
 +        NextBreadcrumbs.note("cover hidden; key window \(main.map { String(describing: type(of: $0.rootViewController as Any)) } ?? "none")")
 +        // Fork (KhanFliX NeXt): the main window turns key while ContentView is still
 +        // `.disabled(identity.coverVisible)`; SwiftUI re-enables it on its next update, after the

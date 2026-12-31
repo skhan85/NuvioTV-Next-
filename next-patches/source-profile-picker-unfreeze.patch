@@ -245,8 +245,9 @@ index a1d6faa..92f65c1 100644
 +    let shown: Bool
 +    let index: Int
 +    func body(content: Content) -> some View {
++        // Never hide tiles at opacity 0: on tvOS an opacity-0 view is unfocusable, and if a
++        // picker rebuild interrupts the animation the tiles stay invisible and unreachable.
 +        content
-+            .opacity(shown ? 1 : 0)
 +            .offset(y: shown ? 0 : 28)
 +            .animation(.spring(response: 0.5, dampingFraction: 0.85).delay(0.06 * Double(index)), value: shown)
 +    }

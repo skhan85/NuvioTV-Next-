@@ -187,6 +187,10 @@ final class NextFocusRescue {
             }
         } else {
             coverUpSince = nil
+            if IdentityCoverWindow.shared.isVisible {
+                NextBreadcrumbs.note("rescue: cover window still visible after cover cleared — hiding")
+                IdentityCoverWindow.shared.hide()
+            }
         }
         guard UIApplication.shared.applicationState == .active,
               !IdentityModel.shared.coverVisible,
