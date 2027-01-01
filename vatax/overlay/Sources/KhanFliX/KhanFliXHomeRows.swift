@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 // Fork: KhanFliX's extra Home rows for KhanFliX NeXt (vatax base), the same rows as KhanFliX on
 // iPhone and the earlier NeXt:
@@ -28,6 +29,8 @@ final class KhanFliXHomeRows {
     /// Title id -> rank on its Top 10 row (1-based), for the TOP 10 tag.
     private(set) var ranks: [String: Int] = [:]
     private(set) var comingSoonIds: Set<String> = []
+    /// Shows on the New Episodes row, for the NEW EPISODE tag.
+    var newEpisodeIds: Set<String> = []
 
     @ObservationIgnored private var loadedKey: String?
     @ObservationIgnored private var loadedAt: Date?
@@ -327,5 +330,50 @@ actor KhanFliXLimiter {
 
     func signal() {
         if waiting.isEmpty { free += 1 } else { waiting.removeFirst().resume() }
+    }
+}
+
+// MARK: - Card tags
+
+/// Fork: TOP 10, NEW EPISODE and COMING SOON tags on poster cards everywhere, as on KhanFliX for
+/// iPhone. Read from `KhanFliXHomeRows.shared`, so a card only shows a tag once Home worked the
+/// rows out. Top 10 rows set `khanflixRankedRow`, and their cards skip the TOP 10 tag.
+struct KhanFliXCardTag: View {
+    let item: MetaPreview
+    @Environment(\.khanflixRankedRow) private var onRankedRow
+
+    private var label: String? {
+        let rows = KhanFliXHomeRows.shared
+        if rows.comingSoonIds.contains(item.id) { return "COMING SOON" }
+        if rows.newEpisodeIds.contains(item.id) { return "NEW EPISODE" }
+        if !onRankedRow, rows.ranks[item.id] != nil { return "TOP 10" }
+        return nil
+    }
+
+    var body: some View {
+        if let label {
+            Text(label)
+                .font(.system(size: 15, weight: .heavy))
+                .kerning(0.6)
+                .foregroundStyle(Color(hex: 0xFF0F0D1D))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(KhanFliXStyle.gold, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .padding(8)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+private struct KhanFliXRankedRowKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Fork: true inside a KhanFliX Top 10 row.
+    var khanflixRankedRow: Bool {
+        get { self[KhanFliXRankedRowKey.self] }
+        set { self[KhanFliXRankedRowKey.self] = newValue }
     }
 }

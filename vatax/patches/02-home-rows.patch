@@ -1,5 +1,5 @@
 diff --git a/Sources/Features/Home/HomeView.swift b/Sources/Features/Home/HomeView.swift
-index 656e085..43cea79 100644
+index 656e085..bf7d7dd 100644
 --- a/Sources/Features/Home/HomeView.swift
 +++ b/Sources/Features/Home/HomeView.swift
 @@ -157,6 +157,9 @@ struct HomeRailList: View {
@@ -39,7 +39,7 @@ index 656e085..43cea79 100644
          for collection in pinnedCollections {
              rails.append(collection.folders.map { RailFocusKey.make(collection.homeRowKey, $0.id) })
          }
-@@ -374,6 +390,21 @@ struct HomeRailList: View {
+@@ -374,6 +390,22 @@ struct HomeRailList: View {
                  .customPosterScreen(.continueWatching, settings: settings)
              }
  
@@ -56,17 +56,21 @@ index 656e085..43cea79 100644
 +                    cardFocus: $focusedCardKey,
 +                    focusScope: row.id
 +                )
++                .environment(\.khanflixRankedRow, row.ranked)
 +            }
 +
              ForEach(pinnedCollections) { collection in
                  CollectionRail(
                      collection: collection,
-@@ -432,6 +463,18 @@ struct HomeRailList: View {
+@@ -432,6 +464,21 @@ struct HomeRailList: View {
          // value set closer to the leaf wins, so the order of these two modifiers is not a race.
          .customPosterScreen(.home, settings: settings)
          .environment(\.railFocusGeneration, railFocusGeneration)
 +        // Fork: load KhanFliX's rows for this profile kind (cached 3 hours), and the
 +        // "Because you watched" row for the newest Continue Watching title.
++        .task(id: calendar.completedRefreshes) {
++            khanflix.newEpisodeIds = Set(KhanFliXHomeRows.newEpisodes(calendar.snapshot)?.items.map(\.id) ?? [])
++        }
 +        .task(id: isKidsProfile) {
 +            await khanflix.refresh(kids: isKidsProfile, apiKey: KhanFliXHomeRows.apiKey(settings))
 +        }

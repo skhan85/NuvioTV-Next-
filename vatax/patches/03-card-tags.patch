@@ -1,0 +1,17 @@
+diff --git a/Sources/Features/Components/ContentCards.swift b/Sources/Features/Components/ContentCards.swift
+index 0744242..c997760 100644
+--- a/Sources/Features/Components/ContentCards.swift
++++ b/Sources/Features/Components/ContentCards.swift
+@@ -151,6 +151,12 @@ struct ContentCard: View {
+                 expandedOverlay
+             }
+ 
++            // Fork: KhanFliX card tags (TOP 10, NEW EPISODE, COMING SOON), top left.
++            if settings.app.khanflixStyle {
++                KhanFliXCardTag(item: item)
++                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
++            }
++
+             if showsWatched {
+                 watchedBadge
+             } else if showsInLibrary {
