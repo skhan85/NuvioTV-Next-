@@ -117,7 +117,7 @@ jobs:
         working-directory: src
         run: |
           set -euo pipefail
-          bash Scripts/fetch-mpv.sh
+          python3 "${GITHUB_WORKSPACE}/fork/vatax/fetch_frameworks.py" .
           command -v xcodegen >/dev/null || brew install xcodegen
           xcodegen generate
 
