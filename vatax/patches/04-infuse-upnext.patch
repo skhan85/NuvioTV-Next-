@@ -37,10 +37,39 @@ index f206400..3d617cc 100644
                  router.open(deepLink)
              }
 diff --git a/Sources/Features/Streams/StreamsView.swift b/Sources/Features/Streams/StreamsView.swift
-index d3661dd..549a286 100644
+index d3661dd..c0b8838 100644
 --- a/Sources/Features/Streams/StreamsView.swift
 +++ b/Sources/Features/Streams/StreamsView.swift
-@@ -1382,7 +1382,14 @@ struct StreamsView: View {
+@@ -674,6 +674,8 @@ struct StreamsView: View {
+             }
+         }
+         .ignoresSafeArea()
++        // Fork: counts exits from this screen (see play(_:)).
++        .onDisappear { KhanFliXInfuseUpNext.shared.leaveCount += 1 }
+         .sheet(item: $handOff) { pending in
+             ExternalPlayerPicker(playback: pending.playback) {
+                 handOff = nil
+@@ -1262,6 +1264,9 @@ struct StreamsView: View {
+         fromLinkCache: Bool = false
+     ) async {
+         didAutoPlay = true
++        // Fork: if the viewer leaves this screen while the link is still resolving, no
++        // external player opens behind their back (KhanFliXInfuseUpNext.leaveCount).
++        let khanflixLeaves = KhanFliXInfuseUpNext.shared.leaveCount
+         // `OnAutoPlayConsumed`: whatever happens next, coming back here finds the list.
+         defer { autoPlayFlowActive = false }
+         // Upstream resolves such a stream in-app; their builds without in-app YouTube playback
+@@ -1366,6 +1371,9 @@ struct StreamsView: View {
+                 currentInfoHash: stream.effectiveInfoHash
+             )
+         }
++        // Fork: Back was pressed while this link resolved: drop it instead of opening Infuse
++        // (or the player) over a screen the viewer has left.
++        if KhanFliXInfuseUpNext.shared.leaveCount != khanflixLeaves { return }
+         let installed = ExternalPlayerLauncher.installed
+ 
+         // An encrypted stream only plays where it can be decrypted: mpv, inside Nuvio. Upstream
+@@ -1382,7 +1390,14 @@ struct StreamsView: View {
  
          case .externalPlayer:
              let preferred = ExternalPlayer(rawValue: settings.player.preferredExternalPlayer)

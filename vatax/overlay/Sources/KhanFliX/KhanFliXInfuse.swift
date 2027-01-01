@@ -17,6 +17,9 @@ final class KhanFliXInfuseUpNext {
     @ObservationIgnored private var pending: StreamRequest?
     /// The episode on offer in the alert.
     var offer: StreamRequest?
+    /// Times a sources screen was left. A hand-off that started before the latest exit is
+    /// dropped, so Back during a slow link never leaves Infuse playing behind KhanFliX.
+    @ObservationIgnored var leaveCount = 0
 
     private init() {}
 
