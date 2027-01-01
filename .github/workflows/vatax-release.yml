@@ -77,7 +77,9 @@ jobs:
     name: Build KhanFliX NeXt (vatax)
     needs: prepare
     if: needs.prepare.outputs.build == 'true'
-    runs-on: macos-26
+    # AetherEngine (vatax's player) needs Xcode 27 / Swift 6.4; macos-26 has 26.6. Same
+    # runner label as the main KhanFliX TV build.
+    runs-on: xcode-27
     timeout-minutes: 120
     env:
       GH_TOKEN: ${{ github.token }}
