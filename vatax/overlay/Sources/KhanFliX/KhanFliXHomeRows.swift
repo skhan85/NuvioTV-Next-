@@ -30,7 +30,17 @@ final class KhanFliXHomeRows {
     private(set) var ranks: [String: Int] = [:]
     private(set) var comingSoonIds: Set<String> = []
     /// Shows on the New Episodes row, for the NEW EPISODE tag.
-    var newEpisodeIds: Set<String> = []
+    private(set) var newEpisodeIds: Set<String> = []
+    /// The New Episodes row, worked out once per calendar refresh (never while drawing: Home's
+    /// body runs on every focus move, and this walks every episode of every show).
+    private(set) var newEpisodesRow: Row?
+
+    func updateNewEpisodes(_ snapshot: CalendarSnapshot) {
+        let row = Self.newEpisodes(snapshot)
+        if row != newEpisodesRow { newEpisodesRow = row }
+        let ids = Set(row?.items.map(\.id) ?? [])
+        if ids != newEpisodeIds { newEpisodeIds = ids }
+    }
 
     @ObservationIgnored private var loadedKey: String?
     @ObservationIgnored private var loadedAt: Date?
@@ -143,19 +153,31 @@ struct KhanFliXTmdb: Sendable {
     private static let showCerts: Set<String> = ["TV-Y", "TV-Y7", "TV-Y7-FV", "TV-G", "TV-PG"]
     private static let limit = KhanFliXLimiter(6)
 
+    // Formatters are costly to make: one of each, made once.
+    private static let isoFractional: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+    private static let isoPlain: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        return f
+    }()
+    private static let dayOnly: DateFormatter = {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "UTC")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
     static func date(_ text: String?) -> Date? {
         guard let text, !text.isEmpty else { return nil }
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let d = iso.date(from: text) { return d }
-        iso.formatOptions = [.withInternetDateTime]
-        if let d = iso.date(from: text) { return d }
-        let day = DateFormatter()
-        day.calendar = Calendar(identifier: .gregorian)
-        day.locale = Locale(identifier: "en_US_POSIX")
-        day.timeZone = TimeZone(identifier: "UTC")
-        day.dateFormat = "yyyy-MM-dd"
-        return day.date(from: String(text.prefix(10)))
+        if let d = isoFractional.date(from: text) { return d }
+        if let d = isoPlain.date(from: text) { return d }
+        return dayOnly.date(from: String(text.prefix(10)))
     }
 
     private func json(_ path: String, _ query: [String: String] = [:]) async -> [String: Any]? {

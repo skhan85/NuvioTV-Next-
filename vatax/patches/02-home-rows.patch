@@ -1,5 +1,5 @@
 diff --git a/Sources/Features/Home/HomeView.swift b/Sources/Features/Home/HomeView.swift
-index 656e085..a5c7d7a 100644
+index 656e085..90a9eea 100644
 --- a/Sources/Features/Home/HomeView.swift
 +++ b/Sources/Features/Home/HomeView.swift
 @@ -157,6 +157,9 @@ struct HomeRailList: View {
@@ -20,7 +20,7 @@ index 656e085..a5c7d7a 100644
 +    private var isKidsProfile: Bool { KhanFliXHomeRows.isKids(profiles.activeProfile) }
 +    private var khanflixRows: [KhanFliXHomeRows.Row] {
 +        var rows: [KhanFliXHomeRows.Row] = []
-+        if let fresh = KhanFliXHomeRows.newEpisodes(calendar.snapshot) { rows.append(fresh) }
++        if let fresh = khanflix.newEpisodesRow { rows.append(fresh) }
 +        rows += khanflix.topRows
 +        if let because = khanflix.becauseRow { rows.append(because) }
 +        return rows
@@ -87,7 +87,7 @@ index 656e085..a5c7d7a 100644
 +        // Fork: load KhanFliX's rows for this profile kind (cached 3 hours), and the
 +        // "Because you watched" row for the newest Continue Watching title.
 +        .task(id: calendar.completedRefreshes) {
-+            khanflix.newEpisodeIds = Set(KhanFliXHomeRows.newEpisodes(calendar.snapshot)?.items.map(\.id) ?? [])
++            khanflix.updateNewEpisodes(calendar.snapshot)
 +        }
 +        .task(id: isKidsProfile) {
 +            await khanflix.refresh(kids: isKidsProfile, apiKey: KhanFliXHomeRows.apiKey(settings))
