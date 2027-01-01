@@ -360,8 +360,11 @@ struct KhanFliXCardTagView: View {
         if let label = tag, label == "TOP 10", KhanFliXStyle.isOn {
             // KhanFliX Style: the iPhone's TOP / 10 box in the top-trailing corner.
             KhanFliXTop10Box()
+                .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
                 .padding(Theme.Spacing.sm)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         } else if let label = tag {
             Text(label)
                 .font(.system(size: 17, weight: .heavy))
@@ -372,6 +375,7 @@ struct KhanFliXCardTagView: View {
                     RoundedRectangle(cornerRadius: 5, style: .continuous)
                         .fill(fill(for: label))
                 )
+                .shadow(color: .black.opacity(0.45), radius: 4, y: 1)
                 .padding(Theme.Spacing.sm)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                 .allowsHitTesting(false)
