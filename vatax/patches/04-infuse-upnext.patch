@@ -1,0 +1,58 @@
+diff --git a/Sources/App/RootView.swift b/Sources/App/RootView.swift
+index f206400..3d617cc 100644
+--- a/Sources/App/RootView.swift
++++ b/Sources/App/RootView.swift
+@@ -83,6 +83,25 @@ struct RootView: View {
+             )
+         }
+ 
++        // Fork: Up Next after Infuse (KhanFliXInfuseUpNext).
++        .alert(
++            "Up Next",
++            isPresented: Binding(
++                get: { KhanFliXInfuseUpNext.shared.offer != nil && router.playback == nil },
++                set: { if !$0 { KhanFliXInfuseUpNext.shared.offer = nil } }
++            )
++        ) {
++            Button("Play") {
++                if let next = KhanFliXInfuseUpNext.shared.offer {
++                    KhanFliXInfuseUpNext.shared.offer = nil
++                    router.open(.streams(next))
++                }
++            }
++            Button("Not now", role: .cancel) { KhanFliXInfuseUpNext.shared.offer = nil }
++        } message: {
++            Text(KhanFliXInfuseUpNext.shared.offerTitle)
++        }
++
+         .background(colors.background)
+         .overlay {
+             if StartupSplashPolicy.showsSplash(
+@@ -228,6 +247,7 @@ struct RootView: View {
+             librarySourceMode: settings.tracking.librarySourceMode,
+             syncAccount: syncAccount,
+             onOpenURL: { url in
++                if KhanFliXInfuseUpNext.shared.handle(url) { return }  // Fork: Infuse Up Next
+                 guard let deepLink = DeepLink.parse(url) else { return }
+                 router.open(deepLink)
+             }
+diff --git a/Sources/Features/Streams/StreamsView.swift b/Sources/Features/Streams/StreamsView.swift
+index d3661dd..549a286 100644
+--- a/Sources/Features/Streams/StreamsView.swift
++++ b/Sources/Features/Streams/StreamsView.swift
+@@ -1382,7 +1382,14 @@ struct StreamsView: View {
+ 
+         case .externalPlayer:
+             let preferred = ExternalPlayer(rawValue: settings.player.preferredExternalPlayer)
+-            if let preferred, installed.contains(preferred) {
++            if preferred == .infuse, installed.contains(.infuse) {
++                // Fork: Infuse with Up Next (KhanFliXInfuseUpNext): Infuse calls back when the
++                // episode ends and the next one is offered.
++                _ = KhanFliXInfuseUpNext.shared.open(
++                    stream: url, title: request.title,
++                    subtitleURL: forwardedSubtitleURL, next: nextUpRequest
++                )
++            } else if let preferred, installed.contains(preferred) {
+                 ExternalPlayerLauncher.open(
+                     preferred, stream: url, title: request.title,
+                     subtitleURL: forwardedSubtitleURL

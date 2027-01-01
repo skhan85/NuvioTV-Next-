@@ -1,5 +1,5 @@
 diff --git a/Sources/Features/Components/ContentCards.swift b/Sources/Features/Components/ContentCards.swift
-index 0744242..c997760 100644
+index 0744242..f0f52a5 100644
 --- a/Sources/Features/Components/ContentCards.swift
 +++ b/Sources/Features/Components/ContentCards.swift
 @@ -151,6 +151,12 @@ struct ContentCard: View {
@@ -15,3 +15,19 @@ index 0744242..c997760 100644
              if showsWatched {
                  watchedBadge
              } else if showsInLibrary {
+@@ -463,7 +469,14 @@ struct ContinueWatchingCard: View {
+         return parts.joined(separator: ", ")
+     }
+ 
+-    private var remainingLabel: String { entry.progress.remainingLabel }
++    private var remainingLabel: String {
++        let base = entry.progress.remainingLabel
++        // Fork: KhanFliX end time, "38 min left · ends 10:42".
++        guard !entry.progress.hasNominalDuration,
++              let ends = KhanFliXEndTime.label(remainingSeconds: entry.progress.remainingSeconds)
++        else { return base }
++        return "\(base) · \(ends)"
++    }
+ }
+ 
+ // MARK: - Episode card (port of EpisodesSection cards)

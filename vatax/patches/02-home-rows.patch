@@ -1,5 +1,5 @@
 diff --git a/Sources/Features/Home/HomeView.swift b/Sources/Features/Home/HomeView.swift
-index 656e085..bf7d7dd 100644
+index 656e085..a5c7d7a 100644
 --- a/Sources/Features/Home/HomeView.swift
 +++ b/Sources/Features/Home/HomeView.swift
 @@ -157,6 +157,9 @@ struct HomeRailList: View {
@@ -29,7 +29,7 @@ index 656e085..bf7d7dd 100644
      /// Every rail's focus keys, top to bottom, in the order `rails` lays them out — scoped per
      /// rail, since one title can sit in several (`RailFocusKey`). Empty rails are left out.
      private var railKeys: [[String]] {
-@@ -205,6 +218,9 @@ struct HomeRailList: View {
+@@ -205,13 +218,17 @@ struct HomeRailList: View {
              continueRows.main.map { RailFocusKey.make(Self.continueScope, $0.preview.rowKey) },
              continueRows.upcoming.map { RailFocusKey.make(Self.upcomingScope, $0.preview.rowKey) }
          ]
@@ -39,7 +39,16 @@ index 656e085..bf7d7dd 100644
          for collection in pinnedCollections {
              rails.append(collection.folders.map { RailFocusKey.make(collection.homeRowKey, $0.id) })
          }
-@@ -374,6 +390,22 @@ struct HomeRailList: View {
+         for row in displayRows {
+             switch row {
+             case .catalog(let catalog):
+-                rails.append(catalog.items.map { RailFocusKey.make(catalog.id, $0.rowKey) })
++                // Fork: the same Kids filter as the row itself.
++                rails.append(KhanFliXKids.filter(catalog.items, kids: isKidsProfile).map { RailFocusKey.make(catalog.id, $0.rowKey) })
+             case .collection(let collection):
+                 rails.append(collection.folders.map { RailFocusKey.make(collection.homeRowKey, $0.id) })
+             }
+@@ -374,6 +391,22 @@ struct HomeRailList: View {
                  .customPosterScreen(.continueWatching, settings: settings)
              }
  
@@ -62,7 +71,16 @@ index 656e085..bf7d7dd 100644
              ForEach(pinnedCollections) { collection in
                  CollectionRail(
                      collection: collection,
-@@ -432,6 +464,21 @@ struct HomeRailList: View {
+@@ -391,7 +424,7 @@ struct HomeRailList: View {
+                         CatalogRowView(
+                             title: row.title,
+                             subtitle: row.subtitle,
+-                            items: row.items,
++                            items: KhanFliXKids.filter(row.items, kids: isKidsProfile),  // Fork: Kids
+                             isLoading: row.isLoading || row.isLoadingMore,
+                             backdropExpandEnabled: allowsBackdropExpand,
+                             onFocusItem: { model.focusedItem = $0 },
+@@ -432,6 +465,21 @@ struct HomeRailList: View {
          // value set closer to the leaf wins, so the order of these two modifiers is not a race.
          .customPosterScreen(.home, settings: settings)
          .environment(\.railFocusGeneration, railFocusGeneration)
