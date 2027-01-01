@@ -1,0 +1,173 @@
+# KhanFliX NeXt on vatax3/NuvioTVOS (Dec 31 2026).
+#
+# Builds KhanFliX NeXt from vatax3/NuvioTVOS, a native SwiftUI Apple TV app (no Kotlin, no
+# separate switching window), at its newest release tag, plus KhanFliX's changes in
+# vatax/patches/ and the name and icon from vatax/brand.py. Same bundle ID as the earlier NeXt
+# (com.khanflix.NuvioTV.next), so atvloadly installs it over the old one.
+#
+# Daily at 01:23 Toronto, and by hand. Builds only when vatax has a new release or vatax/,
+# branding/ or this file changed. Publishes tvos-next-v1.<vatax patch>.<run>.vatax.<fork hash>;
+# the version is above the old 0.3.x NeXt builds and only goes up, so atvloadly (which takes the
+# first release GitHub lists) picks the newest.
+
+name: KhanFliX NeXt (vatax) Release
+
+on:
+  schedule:
+    - cron: "23 6 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Build even if this vatax release and fork were already built
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vatax-release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  SOURCE_REPO: vatax3/NuvioTVOS
+
+jobs:
+  prepare:
+    name: Check vatax and decide
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.decide.outputs.build }}
+      source_tag: ${{ steps.decide.outputs.source_tag }}
+      tag: ${{ steps.decide.outputs.tag }}
+      version: ${{ steps.decide.outputs.version }}
+      build_number: ${{ steps.decide.outputs.build_number }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decide whether to build
+        id: decide
+        run: |
+          set -euo pipefail
+          # Newest vatax release that is not a prerelease (vatax marks betas as prereleases).
+          source_tag="$(git ls-remote --tags --refs "https://github.com/${SOURCE_REPO}.git" 'v*' \
+            | sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)"
+          [[ -n "${source_tag}" ]] || { echo "::error::no vatax release tag found"; exit 1; }
+          patch="${source_tag##*.}"
+          build_number="${GITHUB_RUN_NUMBER}"
+          version="1.${patch}.${build_number}"
+          fork_hash="$(cat .github/workflows/vatax-release.yml $(find vatax branding/assets -type f -not -path '*/__pycache__/*' | sort) | sha256sum | cut -c1-7)"
+          tag="tvos-next-v${version}.vatax.${source_tag}.${fork_hash}"
+          echo "source_tag=${source_tag}" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${build_number}" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          same="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[].tag_name' \
+            | grep -F ".vatax.${source_tag}.${fork_hash}" | head -n1 || true)"
+          if [[ -n "${same}" && "${{ inputs.force }}" != "true" ]]; then
+            echo "Release ${same} already has vatax ${source_tag} and this fork; nothing to do."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Building vatax ${source_tag} as ${tag}"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: Build KhanFliX NeXt (vatax)
+    needs: prepare
+    if: needs.prepare.outputs.build == 'true'
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out this repo
+        uses: actions/checkout@v4
+        with:
+          path: fork
+
+      - name: Check out vatax ${{ needs.prepare.outputs.source_tag }}
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SOURCE_REPO }}
+          ref: ${{ needs.prepare.outputs.source_tag }}
+          path: src
+
+      - name: Apply KhanFliX changes and branding
+        working-directory: src
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          for patch in "${GITHUB_WORKSPACE}"/fork/vatax/patches/*.patch; do
+            git apply --verbose "${patch}"
+          done
+          if [[ -d "${GITHUB_WORKSPACE}/fork/vatax/overlay" ]]; then
+            cp -Rn "${GITHUB_WORKSPACE}/fork/vatax/overlay/." .
+          fi
+          python3 "${GITHUB_WORKSPACE}/fork/vatax/brand.py" .
+
+      - name: Select newest Xcode
+        run: |
+          newest="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          sudo xcode-select -s "${newest}/Contents/Developer"
+          xcodebuild -version
+
+      - name: Fetch libmpv frameworks and generate the project
+        working-directory: src
+        run: |
+          set -euo pipefail
+          bash Scripts/fetch-mpv.sh
+          command -v xcodegen >/dev/null || brew install xcodegen
+          xcodegen generate
+
+      - name: Archive (Release, unsigned, tvOS device)
+        working-directory: src
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project NuvioTVOS.xcodeproj \
+            -scheme NuvioTVOS \
+            -configuration Release \
+            -destination 'generic/platform=tvOS' \
+            -derivedDataPath "${RUNNER_TEMP}/DerivedData" \
+            -archivePath "${RUNNER_TEMP}/NeXt.xcarchive" \
+            CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_ENTITLEMENTS="" \
+            "MARKETING_VERSION=${{ needs.prepare.outputs.version }}" \
+            "CURRENT_PROJECT_VERSION=${{ needs.prepare.outputs.build_number }}" 2>&1 | tee xcodebuild.log
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          app="$(find "${RUNNER_TEMP}/NeXt.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' | head -n1)"
+          [[ -d "${app}" ]] || { echo "::error::no .app in the archive"; exit 1; }
+          rm -rf Payload && mkdir Payload
+          cp -R "${app}" Payload/
+          plist="Payload/$(basename "${app}")/Info.plist"
+          shown="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "${plist}")"
+          name="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "${plist}")"
+          bundle="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${plist}")"
+          echo "${name} ${shown} (${bundle})"
+          [[ "${shown}" == "${{ needs.prepare.outputs.version }}" ]] || { echo "::error::version ${shown}"; exit 1; }
+          [[ "${bundle}" == "com.khanflix.NuvioTV.next" ]] || { echo "::error::bundle ${bundle}"; exit 1; }
+          # Free-Apple-ID re-signers (atvloadly) break the Top Shelf extension's signature.
+          rm -rf "Payload/$(basename "${app}")/PlugIns"
+          zip -qry "KhanFliX-NeXt-${{ needs.prepare.outputs.version }}.ipa" Payload
+          ls -la KhanFliX-NeXt-*.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: khanflix-next-vatax-ipa
+          path: KhanFliX-NeXt-*.ipa
+          retention-days: 7
+
+      - name: Publish release
+        if: github.ref_name == 'main'
+        run: |
+          notes="KhanFliX NeXt on vatax3/NuvioTVOS ${{ needs.prepare.outputs.source_tag }} (plus vatax/patches and branding)."
+          gh release create "${{ needs.prepare.outputs.tag }}" "KhanFliX-NeXt-${{ needs.prepare.outputs.version }}.ipa" \
+            --repo "${GITHUB_REPOSITORY}" --target "${{ github.sha }}" \
+            --title "KhanFliX NeXt ${{ needs.prepare.outputs.version }} (vatax ${{ needs.prepare.outputs.source_tag }})" \
+            --notes "${notes}"

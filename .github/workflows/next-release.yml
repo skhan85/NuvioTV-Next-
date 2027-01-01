@@ -9,8 +9,8 @@ name: KhanFliX NeXt Release
 # so it costs at most one Mac build a day.
 
 on:
-  schedule:
-    - cron: "47 5 * * *"
+  # Nightly schedule removed Dec 31 2026: KhanFliX NeXt now builds from vatax3/NuvioTVOS
+  # (vatax-release.yml). This workflow still runs by hand.
   workflow_dispatch:
     inputs:
       force:
