@@ -6,9 +6,9 @@
 # (com.khanflix.NuvioTV.next), so atvloadly installs it over the old one.
 #
 # Daily at 01:23 Toronto, and by hand. Builds only when vatax has a new release or vatax/,
-# branding/ or this file changed. Publishes tvos-next-v1.<vatax patch>.<run>.vatax.<fork hash>;
-# the version is above the old 0.3.x NeXt builds and only goes up, so atvloadly (which takes the
-# first release GitHub lists) picks the newest.
+# branding/ or this file changed. Publishes tvos-next-v2.<10000+run>.vatax.<vatax tag>.<fork hash>.
+# GitHub lists releases by tag text and atvloadly takes the first one, so the version keeps a fixed
+# width and only goes up (it sorts above the 0.3.x and 1.90.x builds before it).
 
 name: KhanFliX NeXt (vatax) Release
 
@@ -54,9 +54,10 @@ jobs:
           source_tag="$(git ls-remote --tags --refs "https://github.com/${SOURCE_REPO}.git" 'v*' \
             | sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)"
           [[ -n "${source_tag}" ]] || { echo "::error::no vatax release tag found"; exit 1; }
-          patch="${source_tag##*.}"
           build_number="${GITHUB_RUN_NUMBER}"
-          version="1.${patch}.${build_number}"
+          # 2.<10000 + run>: GitHub lists releases by tag text, so the number must keep one width
+          # (1.90.11 sorted below 1.90.9 and atvloadly never saw it). Five digits until run 89999.
+          version="2.$((10000 + build_number))"
           fork_hash="$(cat .github/workflows/vatax-release.yml $(find vatax branding/assets -type f -not -path '*/__pycache__/*' | sort) | sha256sum | cut -c1-7)"
           tag="tvos-next-v${version}.vatax.${source_tag}.${fork_hash}"
           echo "source_tag=${source_tag}" >> "$GITHUB_OUTPUT"
