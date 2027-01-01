@@ -27,7 +27,7 @@ index 37febcc..086ae83 100644
 +            if isEntered { KhanFliXSpeed.profileEntered() }  // KhanFliX: Speed Report
              identity.isEntered = isEntered && auth.gate == .main
              if isEntered {
-                 if let url = pendingDeepLinkURL {
+                 openHeldLink()
 diff --git a/iosApp/NuvioTV/DesignSystem/PosterCard.swift b/iosApp/NuvioTV/DesignSystem/PosterCard.swift
 index 239e45f..d8b4561 100644
 --- a/iosApp/NuvioTV/DesignSystem/PosterCard.swift
