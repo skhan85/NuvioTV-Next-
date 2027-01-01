@@ -2,10 +2,11 @@ diff --git a/iosApp/NuvioTV/ContentView.swift b/iosApp/NuvioTV/ContentView.swift
 index c229ba2..d0b1d8d 100644
 --- a/iosApp/NuvioTV/ContentView.swift
 +++ b/iosApp/NuvioTV/ContentView.swift
-@@ -167,7 +167,10 @@ struct ContentView: View {
+@@ -168,8 +168,11 @@ struct ContentView: View {
          let next = ProfileSession(key: key, owned: [appTheme, posterStyle, cardDepth, WatchedBadgeIndex.shared,
                                                      AddonHealthStore.shared, topShelf, home])
          session = next
+         topShelf.owner = TopShelfOwner.tag(for: key)
 +        // Fork (KhanFliX NeXt): steps for the freeze report.
 +        NextBreadcrumbs.note("enter: session start")
          next.start()
