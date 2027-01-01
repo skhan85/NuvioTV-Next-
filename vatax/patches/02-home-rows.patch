@@ -1,0 +1,82 @@
+diff --git a/Sources/Features/Home/HomeView.swift b/Sources/Features/Home/HomeView.swift
+index 656e085..43cea79 100644
+--- a/Sources/Features/Home/HomeView.swift
++++ b/Sources/Features/Home/HomeView.swift
+@@ -157,6 +157,9 @@ struct HomeRailList: View {
+     @Environment(AddonStore.self) private var addons
+     @Environment(AppSettings.self) private var settings
+     @Environment(Router.self) private var router
++    @Environment(ProfileStore.self) private var profiles
++    /// Fork: KhanFliX's Top 10, Coming Soon and "Because you watched" rows.
++    private var khanflix: KhanFliXHomeRows { KhanFliXHomeRows.shared }
+ 
+     let model: HomeViewModel
+     var allowsBackdropExpand: Bool = true
+@@ -197,6 +200,16 @@ struct HomeRailList: View {
+     private static let continueScope = "continue"
+     private static let upcomingScope = "upcoming"
+ 
++    /// Fork: KhanFliX's rows, in the order they sit under Continue Watching.
++    private var isKidsProfile: Bool { KhanFliXHomeRows.isKids(profiles.activeProfile) }
++    private var khanflixRows: [KhanFliXHomeRows.Row] {
++        var rows: [KhanFliXHomeRows.Row] = []
++        if let fresh = KhanFliXHomeRows.newEpisodes(calendar.snapshot) { rows.append(fresh) }
++        rows += khanflix.topRows
++        if let because = khanflix.becauseRow { rows.append(because) }
++        return rows
++    }
++
+     /// Every rail's focus keys, top to bottom, in the order `rails` lays them out — scoped per
+     /// rail, since one title can sit in several (`RailFocusKey`). Empty rails are left out.
+     private var railKeys: [[String]] {
+@@ -205,6 +218,9 @@ struct HomeRailList: View {
+             continueRows.main.map { RailFocusKey.make(Self.continueScope, $0.preview.rowKey) },
+             continueRows.upcoming.map { RailFocusKey.make(Self.upcomingScope, $0.preview.rowKey) }
+         ]
++        for row in khanflixRows {  // Fork: KhanFliX rows
++            rails.append(row.items.map { RailFocusKey.make(row.id, $0.rowKey) })
++        }
+         for collection in pinnedCollections {
+             rails.append(collection.folders.map { RailFocusKey.make(collection.homeRowKey, $0.id) })
+         }
+@@ -374,6 +390,21 @@ struct HomeRailList: View {
+                 .customPosterScreen(.continueWatching, settings: settings)
+             }
+ 
++            // Fork: KhanFliX rows (New Episodes, Top 10 Movies and Shows, Coming Soon, Because you
++            // watched), between Continue Watching and the folders, as on KhanFliX for iPhone.
++            ForEach(khanflixRows) { row in
++                CatalogRowView(
++                    title: row.title,
++                    items: row.items,
++                    showsSeeAll: false,
++                    backdropExpandEnabled: allowsBackdropExpand,
++                    onFocusItem: { model.focusedItem = $0 },
++                    onSelect: { router.openDetail($0) },
++                    cardFocus: $focusedCardKey,
++                    focusScope: row.id
++                )
++            }
++
+             ForEach(pinnedCollections) { collection in
+                 CollectionRail(
+                     collection: collection,
+@@ -432,6 +463,18 @@ struct HomeRailList: View {
+         // value set closer to the leaf wins, so the order of these two modifiers is not a race.
+         .customPosterScreen(.home, settings: settings)
+         .environment(\.railFocusGeneration, railFocusGeneration)
++        // Fork: load KhanFliX's rows for this profile kind (cached 3 hours), and the
++        // "Because you watched" row for the newest Continue Watching title.
++        .task(id: isKidsProfile) {
++            await khanflix.refresh(kids: isKidsProfile, apiKey: KhanFliXHomeRows.apiKey(settings))
++        }
++        .task(id: "\(continueWatching.first?.preview.id ?? "")|\(isKidsProfile)") {
++            await khanflix.refreshBecause(
++                lastWatched: continueWatching.first?.preview,
++                kids: isKidsProfile,
++                apiKey: KhanFliXHomeRows.apiKey(settings)
++            )
++        }
+         // Claim focus for the content the moment there is a card to hold it. Without this the
+         // sidebar pill — the only focusable view while the catalogs load — keeps focus and the
+         // panel stays bloomed open, which is not how the app starts on Android.
