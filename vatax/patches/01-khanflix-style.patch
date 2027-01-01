@@ -1,0 +1,110 @@
+diff --git a/Sources/App/NuvioApp.swift b/Sources/App/NuvioApp.swift
+index 21ea0af..9cd5abd 100644
+--- a/Sources/App/NuvioApp.swift
++++ b/Sources/App/NuvioApp.swift
+@@ -46,7 +46,7 @@ private struct ProfileGate: View {
+             // store graph — come up.
+             if profiles.shouldPresentSelection {
+                 ProfileSelectionView(profiles: profiles)
+-                    .environment(\.nuvioColors, NuvioColorScheme(palette: ThemeColors.crimson))
++                    .environment(\.nuvioColors, KhanFliXStyle.colors)  // Fork: KhanFliX Style
+             } else if profiles.isLocked, let profile = profiles.activeProfile {
+                 ProfileLockView(profile: profile, profiles: profiles)
+             } else {
+diff --git a/Sources/Data/SettingsStore.swift b/Sources/Data/SettingsStore.swift
+index 5b8046e..3ba30c5 100644
+--- a/Sources/Data/SettingsStore.swift
++++ b/Sources/Data/SettingsStore.swift
+@@ -59,6 +59,12 @@ final class SettingsStore: PreferenceStore {
+         set { setOption("selected_theme", newValue) }
+     }
+ 
++    /// Fork: KhanFliX Style (navy and gold). Local only: not in upstream's sync manifest.
++    var khanflixStyle: Bool {
++        get { bool("khanflix_style", default: true) }
++        set { setBool("khanflix_style", newValue) }
++    }
++
+     /// `custom_theme_colors`, as one accent rather than three. Read only when `theme` is
+     /// `.custom`; see `CustomThemePalette` for why the other two are derived rather than asked
+     /// for, and why the value is typed on a phone.
+@@ -159,7 +165,7 @@ final class SettingsStore: PreferenceStore {
+ 
+     var colors: NuvioColorScheme {
+         NuvioColorScheme(
+-            palette: ThemeColors.palette(for: theme, accentHex: customThemeAccentHex),
++            palette: khanflixStyle ? KhanFliXStyle.palette : ThemeColors.palette(for: theme, accentHex: customThemeAccentHex),
+             amoledMode: amoledMode,
+             amoledSurfaces: amoledSurfaces
+         )
+diff --git a/Sources/Features/Library/CollectionViews.swift b/Sources/Features/Library/CollectionViews.swift
+index 3388676..6a41d80 100644
+--- a/Sources/Features/Library/CollectionViews.swift
++++ b/Sources/Features/Library/CollectionViews.swift
+@@ -10,6 +10,7 @@ import SwiftUI
+ struct CollectionFolderCard: View {
+     @Environment(\.nuvioColors) private var colors
+     @Environment(\.posterMetrics) private var metrics
++    @Environment(AppSettings.self) private var settings
+ 
+     let folder: CollectionFolder
+     var focusBinding: FocusState<String?>.Binding?
+@@ -22,16 +23,23 @@ struct CollectionFolderCard: View {
+ 
+     private var size: CGSize { metrics.size(for: folder.tileShape) }
+ 
++    /// Fork: KhanFliX Style draws picture-less folders as a named gradient tile (no emoji set).
++    private var khanflixFace: Bool {
++        settings.app.khanflixStyle && folder.coverEmoji?.nilIfBlank == nil
++    }
++
+     var body: some View {
+         Button(action: action) {
+             ZStack {
+                 if let cover = folder.coverImageUrl?.nilIfBlank {
+                     RemoteImage(url: cover, contentMode: .fill) { placeholder }
++                } else if khanflixFace {
++                    KhanFliXFolderFace(title: folder.title, size: size)
+                 } else {
+                     placeholder
+                 }
+ 
+-                if !folder.hideTitle {
++                if !folder.hideTitle, !(khanflixFace && folder.coverImageUrl?.nilIfBlank == nil) {
+                     LinearGradient(
+                         colors: [.clear, .black.opacity(0.72)],
+                         startPoint: .center,
+diff --git a/Sources/Features/Profiles/ProfileViews.swift b/Sources/Features/Profiles/ProfileViews.swift
+index 20cd7ae..eaf2dd4 100644
+--- a/Sources/Features/Profiles/ProfileViews.swift
++++ b/Sources/Features/Profiles/ProfileViews.swift
+@@ -12,7 +12,7 @@ struct ProfileLockView: View {
+     @State private var didFail = false
+     @FocusState private var keypadFocus: Int?
+ 
+-    private var colors: NuvioColorScheme { NuvioColorScheme(palette: ThemeColors.crimson) }
++    private var colors: NuvioColorScheme { KhanFliXStyle.colors }  // Fork: KhanFliX Style
+ 
+     var body: some View {
+         ZStack {
+diff --git a/Sources/Features/Settings/SettingsView.swift b/Sources/Features/Settings/SettingsView.swift
+index d662f34..ce593e9 100644
+--- a/Sources/Features/Settings/SettingsView.swift
++++ b/Sources/Features/Settings/SettingsView.swift
+@@ -451,6 +451,16 @@ struct ThemeSettingsContent: View {
+         @Bindable var app = settings.app
+ 
+         VStack(alignment: .leading, spacing: NuvioTheme.components.settings.rowGap) {
++            // Fork: KhanFliX Style switch, above the accent themes it replaces while on.
++            SettingsCard(title: "KhanFliX") {
++                SettingsToggle(
++                    title: "KhanFliX Style",
++                    subtitle: "Navy and gold, with KhanFliX folder tiles. Off uses the accent theme below.",
++                    systemImage: "sparkles",
++                    isOn: $app.khanflixStyle
++                )
++            }
++
+             SettingsCard(title: L10n.text("settings.appearance.accent_theme", fallback: "Accent theme")) {
+                 ScrollView(.horizontal, showsIndicators: false) {
+                     HStack(spacing: NuvioTheme.spacing.md) {
