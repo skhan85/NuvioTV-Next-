@@ -13,8 +13,8 @@
 name: KhanFliX NeXt (vatax) Release
 
 on:
-  schedule:
-    - cron: "23 6 * * *"
+  # Nightly schedule removed Jan 1 2027: KhanFliX NeXt is retired (Saad's call); KhanFliX TV
+  # (skhan85/NuvioTV) is the Apple TV app. This workflow still runs by hand.
   workflow_dispatch:
     inputs:
       force:
